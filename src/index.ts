@@ -1,7 +1,9 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { verifyAccessJwt } from "./access.ts";
 import { adminPage, ticketEditPage } from "./admin.ts";
 import ticketHtml from "./ticket.html?raw";
+
+export { Presence } from "./presence.ts";
 
 export interface Lot {
 	id: string;
@@ -196,6 +198,14 @@ export default {
 		}
 		if (parts[0] === "ticket" && parts[1] && parts.length === 2 && req.method === "GET") {
 			return ticket(parts[1]);
+		}
+		if (parts[0] === "presence" && parts.length === 1) {
+			// 他サイトからの接続は断る（WebSocket は CORS の対象外）
+			const origin = req.headers.get("origin");
+			if (origin && origin !== new URL(req.url).origin) {
+				return new Response("Bad origin", { status: 403 });
+			}
+			return exports.Presence.getByName("shrine").fetch(req);
 		}
 		if (parts.length === 0) {
 			return html(

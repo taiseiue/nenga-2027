@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig(({ mode }) => ({
@@ -6,6 +6,10 @@ export default defineConfig(({ mode }) => ({
 		name: "nenga-2027",
 		compatibilityDate: "2026-12-17",
 		entrypoint,
+		exports: {
+			// 同時参拝者をオーブとして見せるための WebSocket 中継
+			Presence: exports.durableObject({ storage: "sqlite" }),
+		},
 		observability: {
 			enabled: true,
 			logs: { enabled: true },

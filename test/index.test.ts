@@ -2,6 +2,7 @@ import { exports } from "cloudflare:workers";
 import { expect, it } from "vite-plus/test";
 import { verifyAccessJwt } from "../src/access.ts";
 import { snowflake } from "../src/index.ts";
+import { parsePos } from "../src/presence.ts";
 
 const BASE = "https://nenga.example";
 const post = (path: string, body: Record<string, string>) =>
@@ -125,4 +126,40 @@ it("lots, tickets and swapping a lot work end to end", async () => {
 	expect(page).toContain('"url":"https://gift.example/abc"');
 
 	expect((await exports.default.fetch(`${BASE}/ticket/123`)).status).toBe(404);
+});
+
+it("presence relays validated positions to other visitors", async () => {
+	expect(parsePos("1,2,3")).toBe("1.00,2.00,3.00");
+	expect(parsePos("999,-9,0")).toBe("20.00,-5.00,0.00");
+	expect(parsePos("1,2")).toBeNull();
+	expect(parsePos("1,NaN,3")).toBeNull();
+
+	expect(
+		(
+			await exports.default.fetch(`${BASE}/presence`, {
+				headers: { upgrade: "websocket", origin: "https://evil.example" },
+			})
+		).status,
+	).toBe(403);
+	const open = async () => {
+		const res = await exports.default.fetch(`${BASE}/presence`, {
+			headers: { upgrade: "websocket" },
+		});
+		const ws = res.webSocket;
+		if (!ws) {
+			throw new Error("no websocket");
+		}
+		ws.accept();
+		return ws;
+	};
+	const a = await open();
+	const b = await open();
+	const got = new Promise<string>((resolve) => {
+		b.addEventListener("message", (e) => resolve(String(e.data)));
+	});
+	a.send("not,a,pos,really");
+	a.send("1.5,0,-7.5");
+	expect(await got).toMatch(/^[\w-]{8},1\.50,0\.00,-7\.50$/);
+	a.close();
+	b.close();
 });

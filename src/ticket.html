@@ -543,7 +543,7 @@ uniform float uTime;
 			const FS_SCENE =
 				COMMON +
 				`
-uniform vec2 uRes,uLook; uniform float uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
+uniform vec2 uRes,uLook; uniform vec4 uOrb[16]; uniform float uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
 uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC;
 in vec2 vUv; out vec4 o;
 float gGlow;
@@ -727,6 +727,17 @@ void main(){
   col=mix(col,skyc,1.-exp(-t*.03));
  }
  col+=glow*uColC*.35+n/uSteps*.12*uColB;
+ // 同時参拝者のオーブ: 視線との最近接距離で光らせる（遮蔽物の奥は描かない）
+ float th=t<90.?t:1e3;
+ for(int i=0;i<16;i++){
+  vec4 ob=uOrb[i]; if(ob.w<=0.) continue;
+  vec3 c=vec3(ob.x,1.45+ob.y+sin(uTime*1.7+ob.w*40.)*.08,uDeityZ+ob.z);
+  float s=dot(c-ro,rd); if(s<0.||s>th) continue;
+  float d=length(ro+rd*s-c);
+  vec3 oc=.55+.45*cos(6.283*(vec3(0,.33,.67)+ob.w));
+  float fade=uShrine*smoothstep(.8,2.5,s);
+  col+=fade*(oc*(.02/(d*d+.01)+.09/(d*d+.15))+vec3(1)*smoothstep(.14,.06,d));
+ }
  o=vec4(col,1);
 }`;
 
@@ -1115,6 +1126,71 @@ void main(){
 				}
 			}
 
+			// ───────── 同時参拝者: 他の人をオーブとして表示（/presence の WebSocket） ─────────
+			// ponytail: 位置は社殿基準の相対座標。探索中以外は御札IDから決まる境内の定位置に浮かぶ。
+			const peers = new Map(),
+				orbBuf = new Float32Array(64);
+			const SR = mulberry32(cyrb53(T.id + ":spot")),
+				spot = [(SR() < 0.5 ? -1 : 1) * (2.5 + SR() * 4), SR() * 0.8, -3 - SR() * 7];
+			let ws = null,
+				sentAt = 0,
+				sent = "";
+			function connect() {
+				ws = new WebSocket(
+					`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/presence`,
+				);
+				ws.onmessage = (e) => {
+					const [id, ...v] = String(e.data).split(",");
+					if (v.length < 3) return void peers.delete(id);
+					const [x, y, z] = v.map(Number),
+						p = peers.get(id);
+					if (p) Object.assign(p, { tx: x, ty: y, tz: z, at: time });
+					else
+						peers.set(id, {
+							x,
+							y,
+							z,
+							tx: x,
+							ty: y,
+							tz: z,
+							at: time,
+							hue: (cyrb53(id) % 997) / 997 + 0.001,
+						});
+				};
+				ws.onclose = () => {
+					peers.clear();
+					setTimeout(connect, 5000);
+				};
+			}
+			function presence(dt) {
+				const inShrine = stage === "shrine" || stage === "oracle" || stage === "explore";
+				if (inShrine && ws?.readyState === 1) {
+					const pos = (stage === "explore" ? [camX, jumpY, camZ - anchorZ] : spot)
+						.map((n) => n.toFixed(2))
+						.join(",");
+					// 動いたら 10Hz、止まっていても 2 秒ごとに生存通知
+					if ((pos !== sent && time - sentAt > 0.1) || time - sentAt > 2) {
+						ws.send(pos);
+						sent = pos;
+						sentAt = time;
+					}
+				}
+				let i = 0;
+				orbBuf.fill(0);
+				for (const [id, p] of peers) {
+					if (time - p.at > 6) {
+						peers.delete(id);
+						continue;
+					}
+					const a = 1 - Math.exp(-dt * 8);
+					p.x += (p.tx - p.x) * a;
+					p.y += (p.ty - p.y) * a;
+					p.z += (p.tz - p.z) * a;
+					if (i < 16) orbBuf.set([p.x, p.y, p.z, p.hue], 4 * i++);
+				}
+			}
+			connect();
+
 			let frames = 0,
 				acc = 0,
 				fps = 0;
@@ -1126,6 +1202,7 @@ void main(){
 					uCamZ: camZ,
 					uCamX: camX,
 					uCamY: jumpY,
+					"uOrb[0]": orbBuf,
 					uExplore: explore,
 					uWarp: S.warp,
 					uShrine: S.shrine,
@@ -1198,6 +1275,7 @@ void main(){
 				const dt = Math.min((now - last) / 1000, 0.05);
 				last = now;
 				update(dt);
+				presence(dt);
 				if (ready) {
 					render();
 					// ponytail: coarse adaptive quality, only ever steps down
@@ -1214,7 +1292,7 @@ void main(){
 						acc = 0;
 					}
 					$("hud").textContent =
-						`第${deityNo.toLocaleString("ja-JP")}柱 · SEED 0x${seedHex} · ${fps || "--"}fps`;
+						`第${deityNo.toLocaleString("ja-JP")}柱 · SEED 0x${seedHex} · ${fps || "--"}fps${peers.size ? ` · 参拝者 ${peers.size + 1}` : ""}`;
 				}
 				ptr.px = ptr.x;
 				ptr.py = ptr.y;
