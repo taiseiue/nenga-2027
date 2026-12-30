@@ -236,21 +236,44 @@
 				margin-top: 16px;
 			}
 			#explore {
-				width: min(420px, 100%);
-				padding: 14px 18px;
-			}
-			.pad {
+				width: auto;
 				display: flex;
-				gap: 8px;
+				align-items: center;
+				gap: 14px;
+				padding: 8px 8px 8px 16px;
+				border-radius: 999px;
+				font: 11px var(--mono);
+				letter-spacing: 0.12em;
+				color: rgba(220, 200, 255, 0.7);
 			}
-			.pad button {
-				flex: 1;
-				padding: 12px 0;
-				letter-spacing: 0;
-				font-size: 18px;
-				touch-action: none;
-				user-select: none;
-				-webkit-user-select: none;
+			#explore button {
+				padding: 8px 16px;
+				font-size: 12px;
+			}
+			#reticle {
+				position: fixed;
+				left: 50%;
+				top: 50%;
+				width: 22px;
+				height: 22px;
+				margin: -11px 0 0 -11px;
+				border: 1px solid rgba(255, 220, 230, 0.55);
+				border-radius: 50%;
+				pointer-events: none;
+				transition:
+					transform 0.25s,
+					border-color 0.25s;
+			}
+			#reticle::after {
+				content: "";
+				position: absolute;
+				inset: 9px;
+				border-radius: 50%;
+				background: #ff3550;
+			}
+			#reticle.walk {
+				transform: scale(1.5);
+				border-color: #ff3550;
 			}
 			#hud {
 				position: fixed;
@@ -296,16 +319,10 @@
 				<div class="message" id="message"></div>
 				<button id="btnOracle">神託を受ける</button>
 			</section>
+			<div id="reticle" hidden></div>
 			<section id="explore" class="panel" hidden>
-				<p class="kicker">社殿探索</p>
-				<p class="sub">ドラッグで見回す ／ WASD・矢印キー または下のボタンで移動</p>
-				<div class="pad" aria-label="移動">
-					<button data-k="left" aria-label="左を向く">◀</button
-					><button data-k="fwd" aria-label="進む">▲</button
-					><button data-k="back" aria-label="下がる">▼</button
-					><button data-k="right" aria-label="右を向く">▶</button>
-				</div>
-				<div class="row"><button class="ghost" id="btnBack">神託に戻る</button></div>
+				<span id="exploreHint">ドラッグで見回す ／ 長押し・WASDで進む</span>
+				<button class="ghost" id="btnBack">神託に戻る</button>
 			</section>
 			<section id="oracle" class="panel" hidden>
 				<div class="oracle">
@@ -1054,17 +1071,21 @@ void main(){
 					S.dither = smooth(S.dither, 0, k(4));
 					explore = 1;
 					const turn = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
-					const mv = (keys.has("fwd") ? 1 : 0) - (keys.has("back") ? 1 : 0);
+					const mv = (keys.has("fwd") || walk ? 1 : 0) - (keys.has("back") ? 1 : 0);
 					const strafe = (keys.has("sright") ? 1 : 0) - (keys.has("sleft") ? 1 : 0);
 					yaw -= turn * dt * 1.6;
-					const fx = -Math.sin(yaw),
-						fz = Math.cos(yaw),
+					// 端末の向きで見回す: 開始時の方位からの差分を yaw に、絶対仰角を pitch に足す
+					const ly = gyro ? yaw - wrap(gyro.h - gyro.h0) : yaw,
+						lp = gyro ? Math.max(-1.2, Math.min(1.2, pitch - gyro.p)) : pitch;
+					$("reticle").classList.toggle("walk", mv !== 0);
+					const fx = -Math.sin(ly),
+						fz = Math.cos(ly),
 						v = dt * 3.2;
 					const nx = camX + (fx * mv + fz * strafe) * v,
 						nz = camZ + (fz * mv - fx * strafe) * v;
 					if (!blocked(nx, camZ)) camX = nx;
 					if (!blocked(camX, nz)) camZ = nz;
-					look = [yaw, pitch];
+					look = [ly, lp];
 				} else {
 					explore = 0;
 					camZ += speed * dt;
@@ -1210,6 +1231,7 @@ void main(){
 			}
 			function show(id) {
 				for (const s of ["boot", "approach", "shrine", "oracle", "explore"]) $(s).hidden = s !== id;
+				$("reticle").hidden = id !== "explore";
 			}
 			function go(next) {
 				stage = next;
@@ -1401,26 +1423,76 @@ void main(){
 			});
 			addEventListener("keyup", (e) => keys.delete(KEYMAP[e.code]));
 			addEventListener("blur", () => keys.clear());
-			for (const b of document.querySelectorAll(".pad button")) {
-				b.addEventListener("pointerdown", (e) => {
-					b.setPointerCapture(e.pointerId);
-					keys.add(b.dataset.k);
-				});
-				for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
-					b.addEventListener(ev, () => keys.delete(b.dataset.k));
-			}
-			let drag = null;
-			canvas.addEventListener(
-				"pointerdown",
-				(e) => stage === "explore" && (drag = { x: e.clientX, y: e.clientY }),
-			);
+			// 押している間は前進、ドラッグで見回す（ジャイロ有効時も微調整に使える）
+			let drag = null,
+				walk = false,
+				walkTimer = 0,
+				gyro = null;
+			const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+			canvas.addEventListener("pointerdown", (e) => {
+				if (stage !== "explore") return;
+				drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY };
+				walkTimer = setTimeout(() => (walk = true), 180);
+			});
 			addEventListener("pointermove", (e) => {
 				if (!drag) return;
-				yaw -= (e.clientX - drag.x) * 0.005;
-				pitch = Math.max(-0.9, Math.min(0.9, pitch + (e.clientY - drag.y) * 0.004));
-				drag = { x: e.clientX, y: e.clientY };
+				const dx = e.clientX - drag.x,
+					dy = e.clientY - drag.y;
+				// 見回すためのドラッグでは歩き出さない
+				if (!walk && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 10)
+					clearTimeout(walkTimer);
+				yaw -= dx * 0.005;
+				if (!gyro) pitch = Math.max(-0.9, Math.min(0.9, pitch + dy * 0.004));
+				drag.x = e.clientX;
+				drag.y = e.clientY;
 			});
-			addEventListener("pointerup", () => (drag = null));
+			const release = () => {
+				drag = null;
+				walk = false;
+				clearTimeout(walkTimer);
+			};
+			addEventListener("pointerup", release);
+			addEventListener("pointercancel", release);
+			// 端末の背面方向 = 視線。Rz(α)Rx(β)Ry(γ)·(0,0,-1) から方位と仰角を出す（画面の縦横に依存しない）
+			function onOrient(e) {
+				if (e.alpha === null || stage !== "explore") return;
+				const r = Math.PI / 180,
+					ca = Math.cos(e.alpha * r),
+					sa = Math.sin(e.alpha * r),
+					sb = Math.sin(e.beta * r),
+					cb = Math.cos(e.beta * r),
+					sg = Math.sin(e.gamma * r),
+					cg = Math.cos(e.gamma * r);
+				const fx = -ca * sg - sa * sb * cg,
+					fy = -sa * sg + ca * sb * cg,
+					fz = -cb * cg;
+				const h = Math.atan2(fx, fy),
+					p = Math.asin(Math.max(-1, Math.min(1, fz)));
+				if (!gyro) {
+					gyro = { h0: h, h, p };
+					pitch = 0;
+					$("exploreHint").textContent = "端末を動かして見回す ／ 長押しで進む";
+				} else {
+					gyro.h = gyro.h + wrap(h - gyro.h) * 0.5;
+					gyro.p += (p - gyro.p) * 0.5;
+				}
+			}
+			async function enableGyro() {
+				if (
+					!matchMedia("(pointer: coarse)").matches ||
+					typeof DeviceOrientationEvent === "undefined"
+				)
+					return;
+				try {
+					// iOS はユーザー操作の中で許可を取る必要がある
+					if (
+						typeof DeviceOrientationEvent.requestPermission === "function" &&
+						(await DeviceOrientationEvent.requestPermission()) !== "granted"
+					)
+						return;
+					addEventListener("deviceorientation", onOrient);
+				} catch {}
+			}
 
 			// pointer: 祈りの軌跡 & 柏手
 			addEventListener("pointermove", (e) => {
@@ -1431,6 +1503,7 @@ void main(){
 				ptr.down = 1;
 				ptr.x = ptr.px = e.clientX / innerWidth;
 				ptr.y = ptr.py = 1 - e.clientY / innerHeight;
+				if (stage === "explore") return;
 				pulse = 0;
 				pulsePos = [ptr.x, ptr.y];
 				S.flash = stage === "warp" ? S.flash : 0.04;
@@ -1444,10 +1517,15 @@ void main(){
 			$("btnExplore").onclick = () => {
 				yaw = look[0];
 				pitch = look[1];
+				gyro = null;
+				enableGyro();
 				go("explore");
 			};
 			$("btnBack").onclick = () => {
 				keys.clear();
+				release();
+				removeEventListener("deviceorientation", onOrient);
+				gyro = null;
 				camX = 0;
 				camZ = anchorZ - 7.5;
 				S.flash = 0.35;
