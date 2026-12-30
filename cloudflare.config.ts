@@ -15,9 +15,9 @@ export default defineConfig(({ mode }) => ({
 		env: {
 			DB: bindings.d1({ name: "nenga-2027" }),
 			// /admin is protected by Cloudflare Access; the Worker also verifies its JWT.
-			// Fill these in from Zero Trust > Access > Applications (empty = /admin always 403).
-			ACCESS_TEAM_DOMAIN: bindings.text(""), // e.g. "yourteam.cloudflareaccess.com"
-			ACCESS_AUD: bindings.text(""), // Application Audience (AUD) Tag
+			// From Zero Trust > Access > Applications "nenga-2027 - Cloudflare Workers" (empty = /admin always 403).
+			ACCESS_TEAM_DOMAIN: bindings.text("taiseiue.cloudflareaccess.com"),
+			ACCESS_AUD: bindings.text("895c2f721caa02f9a7e35d748fb09b26e94250dbbdc2eb0f47c6e7ffecee3b29"),
 			ADMIN_AUTH: bindings.text(mode === "development" || mode === "test" ? "off" : "access"),
 		},
 	},
