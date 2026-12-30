@@ -2,7 +2,7 @@ import { exports } from "cloudflare:workers";
 import { expect, it } from "vite-plus/test";
 import { verifyAccessJwt } from "../src/access.ts";
 import { snowflake } from "../src/index.ts";
-import { parsePos } from "../src/presence.ts";
+import { parseFoot, parsePos } from "../src/presence.ts";
 
 const BASE = "https://nenga.example";
 const post = (path: string, body: Record<string, string>) =>
@@ -145,6 +145,10 @@ it("presence relays validated positions to other visitors", async () => {
 	expect(parsePos("999,-9,0")).toBe("20.00,-5.00,0.00");
 	expect(parsePos("1,2")).toBeNull();
 	expect(parsePos("1,NaN,3")).toBeNull();
+	expect(parseFoot("f,0")).toBe(0);
+	expect(parseFoot("f,1536")).toBeNull();
+	expect(parseFoot("f,1.5")).toBeNull();
+	expect(parseFoot("1,2,3")).toBeNull();
 
 	expect(
 		(
@@ -167,11 +171,33 @@ it("presence relays validated positions to other visitors", async () => {
 	const a = await open();
 	const b = await open();
 	const got = new Promise<string>((resolve) => {
-		b.addEventListener("message", (e) => resolve(String(e.data)));
+		b.addEventListener("message", (e) => {
+			if (!String(e.data).startsWith("h")) {
+				resolve(String(e.data));
+			}
+		});
 	});
 	a.send("not,a,pos,really");
 	a.send("1.5,0,-7.5");
 	expect(await got).toMatch(/^[\w-]{8},1\.50,0\.00,-7\.50$/);
+
+	// 足跡: 送った本人を含む全員に回数が配られ、後から来た人には累計が渡る
+	const foot = new Promise<string>((resolve) => {
+		b.addEventListener("message", (e) => {
+			if (String(e.data).startsWith("f,")) {
+				resolve(String(e.data));
+			}
+		});
+	});
+	a.send("f,99999");
+	a.send("f,40");
+	expect(await foot).toBe("f,40,1");
+	const c = await open();
+	const snap = new Promise<string>((resolve) => {
+		c.addEventListener("message", (e) => resolve(String(e.data)));
+	});
+	expect(await snap).toBe("h,40:1");
 	a.close();
 	b.close();
+	c.close();
 });

@@ -563,7 +563,7 @@ uniform float uTime;
 			const FS_SCENE =
 				COMMON +
 				`
-uniform vec2 uRes,uLook; uniform vec4 uOrb[16]; uniform float uKnots,uMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
+uniform vec2 uRes,uLook; uniform sampler2D uHeat; uniform vec4 uOrb[16]; uniform float uKnots,uMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
 uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC;
 in vec2 vUv; out vec4 o;
 float gGlow;
@@ -754,6 +754,13 @@ void main(){
    float line=smoothstep(.46,.5,max(gp.x,gp.y));
    float scan=1.+3.*exp(-abs(fract(p.z*.04-uTime*.25)-.5)*24.);
    col=vec3(.012,.008,.02)+uColB*line*.5*scan+skyc*.15;
+   // 参拝者の足跡: 多く通られた区画ほど明るい光の道になる
+   vec2 hu=vec2((p.x+14.)/28.,(p.z-uDeityZ+30.)/44.);
+   if(uShrine>.5&&hu.x>0.&&hu.x<1.&&hu.y>0.&&hu.y<1.){
+    float ht=texture(uHeat,hu).r*uBuild;
+    float fl=.4+.6*noise(vec3(p.xz*4.,uTime*.6));
+    col+=uColC*ht*1.5*fl+vec3(1,.92,.8)*ht*ht*(.35+line*1.5);
+   }
   }
   else if(m<4.5) col=uColB*(.08+fre*1.6)+uColA*dif*.1;
   else if(m<5.5) col=(.5+.5*cos(6.283*(vec3(0,.33,.67)+dot(nn,rd)*.6+uTime*.05+uSeed.x)))*(.3+.7*dif)+uColC*fre*2.;
@@ -1193,6 +1200,11 @@ void main(){
 				);
 				ws.onmessage = (e) => {
 					const [id, ...v] = String(e.data).split(",");
+					if (id === "h") {
+						for (const kv of v) setHeat(...kv.split(":").map(Number));
+						return;
+					}
+					if (id === "f") return void setHeat(Number(v[0]), Number(v[1]));
 					if (v.length < 3) return void peers.delete(id);
 					const [x, y, z] = v.map(Number),
 						p = peers.get(id);
@@ -1244,7 +1256,39 @@ void main(){
 				clearTimeout(toast.t);
 				toast.t = setTimeout(() => (t.hidden = true), 4000);
 			}
+			// 足跡: 境内を FOOT_W×FOOT_H 区画に分け、通った回数を全員で共有（src/presence.ts と一致）
+			const FOOT_W = 32,
+				FOOT_H = 48,
+				heat = new Uint8Array(FOOT_W * FOOT_H * 4);
+			let heatGL = null,
+				heatDirty = true,
+				lastCell = -1;
+			function setHeat(cell, n) {
+				if (!(cell >= 0 && cell < FOOT_W * FOOT_H)) return;
+				// 一度通っただけでも見え、よく通られた道ほど明るい（対数で飽和）
+				heat[cell * 4] = n > 0 ? Math.min(255, Math.round(70 + (Math.log2(1 + n) / 5) * 185)) : 0;
+				heatDirty = true;
+			}
+			function heatTex() {
+				heatGL ??= texture(FOOT_W, FOOT_H);
+				if (heatDirty) {
+					gl.bindTexture(gl.TEXTURE_2D, heatGL);
+					gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FOOT_W, FOOT_H, gl.RGBA, gl.UNSIGNED_BYTE, heat);
+					heatDirty = false;
+				}
+				return heatGL;
+			}
+			function footCell() {
+				const ix = Math.floor(((camX + 14) / 28) * FOOT_W),
+					iz = Math.floor(((camZ - anchorZ + 30) / 44) * FOOT_H);
+				return ix >= 0 && ix < FOOT_W && iz >= 0 && iz < FOOT_H ? iz * FOOT_W + ix : -1;
+			}
 			function presence(dt) {
+				if (stage === "explore" && ws?.readyState === 1 && jumpY === 0) {
+					const c = footCell();
+					if (c !== lastCell && c >= 0) ws.send(`f,${c}`);
+					lastCell = c;
+				}
 				if (stage === "explore" && knotMine === null && !tying && nearRack()) tieKnot();
 				const inShrine = stage === "shrine" || stage === "oracle" || stage === "explore";
 				if (inShrine && ws?.readyState === 1) {
@@ -1286,6 +1330,7 @@ void main(){
 					uCamX: camX,
 					uCamY: jumpY,
 					"uOrb[0]": orbBuf,
+					uHeat: heatTex(),
 					uKnots: knotCount,
 					uMine: knotMine ?? -1,
 					uExplore: explore,
