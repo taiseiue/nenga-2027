@@ -241,17 +241,20 @@
 				margin-top: 16px;
 			}
 			#explore {
-				width: auto;
-				display: flex;
-				align-items: center;
-				gap: 14px;
-				padding: 8px 8px 8px 16px;
-				border-radius: 999px;
 				font: 11px var(--mono);
 				letter-spacing: 0.12em;
-				color: rgba(220, 200, 255, 0.7);
+				color: rgba(220, 200, 255, 0.75);
+				text-shadow: 0 0 8px #000;
+				padding-bottom: 6px;
 			}
-			#explore button {
+			#explore[hidden] {
+				display: none;
+			}
+			#btnBack {
+				position: fixed;
+				top: max(10px, env(safe-area-inset-top));
+				right: 12px;
+				pointer-events: auto;
 				padding: 8px 16px;
 				font-size: 12px;
 			}
@@ -325,7 +328,7 @@
 				<button id="btnOracle">神託を受ける</button>
 			</section>
 			<div id="reticle" hidden></div>
-			<section id="explore" class="panel" hidden>
+			<section id="explore" hidden>
 				<span id="exploreHint">ドラッグで見回す ／ 長押し・WASDで進む</span>
 				<button class="ghost" id="btnBack">神託に戻る</button>
 			</section>
