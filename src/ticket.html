@@ -22,6 +22,11 @@
 				color: var(--fg);
 				overflow: hidden;
 				font-family: var(--min);
+				/* 長押しで前進するので、文字選択・iOSの長押しメニュー・タップハイライトを抑止 */
+				-webkit-user-select: none;
+				user-select: none;
+				-webkit-touch-callout: none;
+				-webkit-tap-highlight-color: transparent;
 			}
 			#gl {
 				position: fixed;
@@ -1446,6 +1451,7 @@ void main(){
 				drag.x = e.clientX;
 				drag.y = e.clientY;
 			});
+			canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 			const release = () => {
 				drag = null;
 				walk = false;
