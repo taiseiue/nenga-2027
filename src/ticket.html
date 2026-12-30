@@ -563,7 +563,7 @@ uniform float uTime;
 			const FS_SCENE =
 				COMMON +
 				`
-uniform vec2 uRes,uLook; uniform sampler2D uHeat; uniform vec4 uOrb[16]; uniform float uKnots,uMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
+uniform vec2 uRes,uLook; uniform sampler2D uHeat; uniform vec4 uOrb[16],uStepAt[8]; uniform float uKnots,uMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
 uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC;
 in vec2 vUv; out vec4 o;
 float gGlow;
@@ -759,7 +759,16 @@ void main(){
    if(uShrine>.5&&hu.x>0.&&hu.x<1.&&hu.y>0.&&hu.y<1.){
     float ht=texture(uHeat,hu).r*uBuild;
     float fl=.4+.6*noise(vec3(p.xz*4.,uTime*.6));
-    col+=uColC*ht*1.5*fl+vec3(1,.92,.8)*ht*ht*(.35+line*1.5);
+    // 御神体から道に沿って流れ出る光の脈動
+    float wave=pow(.5+.5*sin(length(p.xz-vec2(0,uDeityZ))*1.3-uTime*2.4),10.);
+    col+=uColC*ht*(1.5*fl+wave*2.5)+vec3(1,.92,.8)*ht*ht*(.35+line*1.5+wave);
+   }
+   // 一歩ごとの波紋（自分と他の参拝者）
+   if(uShrine>.5) for(int i=0;i<8;i++){
+    vec4 sa=uStepAt[i]; float age=uTime-sa.z; if(sa.w<=0.||age<0.||age>3.) continue;
+    float d=length(p.xz-vec2(sa.x,uDeityZ+sa.y));
+    float ring=exp(-pow((d-age*2.4*sa.w)*5.,2.))*exp(-age*1.4)*sa.w;
+    col+=(uColC*1.6+uColB*line*3.)*ring+vec3(1,.9,.8)*exp(-d*d*40.)*exp(-age*1.2)*.6;
    }
   }
   else if(m<4.5) col=uColB*(.08+fre*1.6)+uColA*dif*.1;
@@ -805,7 +814,8 @@ void main(){
 				COMMON +
 				`
 in float aId;
-uniform vec2 uRes,uLook; uniform float uCamX,uCamY,uCamZ,uShrine,uDeityZ,uWarp,uRoll,uFocal; uniform vec3 uColA,uColB;
+uniform vec2 uRes,uLook; uniform float uCamX,uCamY,uCamZ,uShrine,uDeityZ,uWarp,uRoll,uFocal; uniform vec3 uColA,uColB,uColC;
+uniform sampler2D uHeat;
 out vec3 vCol;
 vec3 pot(vec3 p){return vec3(noise(p),noise(p+vec3(31.4,17.1,5.9)),noise(p+vec3(-7.3,43.7,19.2)));}
 vec3 curl(vec3 p){const float e=.08;
@@ -816,18 +826,26 @@ void main(){
  float ph=h11(aId*.731), a=fract(uTime/life+ph), cyc=floor(uTime/life+ph);
  float r1=h11(aId*1.13+cyc*7.1),r2=h11(aId*2.71+cyc*3.3),r3=h11(aId*.37+cyc*5.7),r4=h11(aId*4.1+cyc*1.9);
  float inc=step(r4,uShrine*.85);
+ // 足跡の道から立ち昇る光: 線香の煙の一部を回して、よく通られた区画から湧かせる（4点から一番明るい所を選ぶ）
+ float pth=inc*step(.55,r4)*step(.5,uShrine), hv=0.;
+ vec3 path=vec3(0);
+ if(pth>.5) for(int k=0;k<4;k++){
+  vec2 u=vec2(h11(aId*3.7+cyc*1.3+float(k)*9.1),h11(aId*5.3+cyc*2.9+float(k)*4.7));
+  float v=textureLod(uHeat,u,0.).r;
+  if(v>hv){hv=v; path=vec3(u.x*28.-14.,.05,uDeityZ-30.+u.y*44.);}
+ }
  vec3 dust=vec3(uCamX+(r1-.5)*10.,r2*4.5,uCamZ+1.+r3*30.);
  vec3 smoke=vec3(sign(r4-.425)*1.9+(r1-.5)*.25,.35,uDeityZ-.8+(r3-.5)*.25);
- vec3 p=mix(dust,smoke,inc);
- vec3 drift=mix(vec3(0,.05,-.5),vec3(0,.6,0),inc);
- float fq=mix(.35,.8,inc), amp=mix(.25,.3,inc), h=a*life/6.;
+ vec3 p=mix(mix(dust,smoke,inc),path,pth);
+ vec3 drift=mix(mix(vec3(0,.05,-.5),vec3(0,.6,0),inc),vec3(0,.75,0),pth);
+ float fq=mix(mix(.35,.8,inc),1.1,pth), amp=mix(.25,.3,inc), h=a*life/6.;
  for(int i=0;i<6;i++) p+=(curl(p*fq+vec3(0,-uTime*.07,uTime*.03))*amp+drift)*h;
  vec3 rel=p-vec3(uCamX,1.45+uCamY,uCamZ);
  rel.xy*=rot(-uRoll); rel.xz*=rot(-uLook.x); rel.yz*=rot(-uLook.y);
  gl_Position=rel.z<.2?vec4(2,2,2,1):vec4(rel.x*uFocal*uRes.y/uRes.x,rel.y*uFocal,0.,rel.z);
  float fade=smoothstep(0.,.12,a)*smoothstep(1.,.55,a);
- gl_PointSize=clamp(uRes.y*.012*mix(1.,1.8,inc)/max(rel.z,.2),1.,28.)*(1.+uWarp*2.5);
- vCol=mix(mix(uColA,uColB,r2),vec3(1.,.78,.5),inc*.7)*fade*mix(.55,.28,inc);
+ gl_PointSize=clamp(uRes.y*.012*mix(1.,1.8,inc)*mix(1.,1.3,pth)/max(rel.z,.2),1.,28.)*(1.+uWarp*2.5);
+ vCol=mix(mix(mix(uColA,uColB,r2),vec3(1.,.78,.5),inc*.7)*mix(.55,.28,inc),mix(uColC,vec3(1,.95,.85),r2*.6)*hv*2.,pth)*fade;
 }`;
 			const FS_PART =
 				COMMON +
@@ -1168,7 +1186,10 @@ void main(){
 					if (jumpY > 0 || jumpV > 0) {
 						jumpV -= dt * 14;
 						jumpY = Math.max(0, jumpY + jumpV * dt);
-						if (jumpY === 0) jumpV = 0;
+						if (jumpY === 0) {
+							jumpV = 0;
+							addStep(camX, camZ - anchorZ, 1.8); // 着地は大きな波紋
+						}
 					}
 					look = [ly, lp];
 				} else {
@@ -1208,12 +1229,21 @@ void main(){
 					if (v.length < 3) return void peers.delete(id);
 					const [x, y, z] = v.map(Number),
 						p = peers.get(id);
-					if (p) Object.assign(p, { tx: x, ty: y, tz: z, at: time });
-					else
+					if (p) {
+						// 他の参拝者も約1歩ごとに波紋を残す
+						if (Math.hypot(x - p.sx, z - p.sz) > 0.9 && y < 0.05) {
+							addStep(x, z, 0.8);
+							p.sx = x;
+							p.sz = z;
+						}
+						Object.assign(p, { tx: x, ty: y, tz: z, at: time });
+					} else
 						peers.set(id, {
 							x,
 							y,
 							z,
+							sx: x,
+							sz: z,
 							tx: x,
 							ty: y,
 							tz: z,
@@ -1263,6 +1293,15 @@ void main(){
 			let heatGL = null,
 				heatDirty = true,
 				lastCell = -1;
+			// 波紋: 直近8歩ぶん (x, z, 生まれた時刻, 強さ)
+			const stepBuf = new Float32Array(32);
+			let stepI = 0,
+				walked = 0,
+				prevX = 0,
+				prevZ = 0;
+			function addStep(x, z, w = 1) {
+				stepBuf.set([x, z, time, w], 4 * (stepI++ % 8));
+			}
 			function setHeat(cell, n) {
 				if (!(cell >= 0 && cell < FOOT_W * FOOT_H)) return;
 				// 一度通っただけでも見え、よく通られた道ほど明るい（対数で飽和）
@@ -1284,6 +1323,15 @@ void main(){
 				return ix >= 0 && ix < FOOT_W && iz >= 0 && iz < FOOT_H ? iz * FOOT_W + ix : -1;
 			}
 			function presence(dt) {
+				if (stage === "explore" && jumpY === 0) {
+					walked += Math.hypot(camX - prevX, camZ - prevZ);
+					if (walked > 0.9) {
+						walked = 0;
+						addStep(camX, camZ - anchorZ);
+					}
+				}
+				prevX = camX;
+				prevZ = camZ;
 				if (stage === "explore" && ws?.readyState === 1 && jumpY === 0) {
 					const c = footCell();
 					if (c !== lastCell && c >= 0) ws.send(`f,${c}`);
@@ -1330,6 +1378,7 @@ void main(){
 					uCamX: camX,
 					uCamY: jumpY,
 					"uOrb[0]": orbBuf,
+					"uStepAt[0]": stepBuf,
 					uHeat: heatTex(),
 					uKnots: knotCount,
 					uMine: knotMine ?? -1,
