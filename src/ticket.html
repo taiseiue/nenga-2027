@@ -406,9 +406,6 @@
 			<section id="approach" class="panel" hidden>
 				<p class="kicker">謹賀新年 ／ 二〇二七</p>
 				<h1><span id="recipient"></span> 様</h1>
-				<p class="sub">
-					電脳初詣へようこそ。<br />画面をなぞると、祈りの軌跡が空間に刻まれます。タップで柏手を。
-				</p>
 				<button id="btnEnter">鳥居をくぐる</button>
 			</section>
 			<section id="shrine" class="panel" hidden>
@@ -418,13 +415,11 @@
 				<p class="kana" id="deityMusic"></p>
 				<ul class="tags" id="benefits"></ul>
 				<div class="message" id="message"></div>
-				<p class="sub" id="touchHint">御神体に触れると、神託が降ります。</p>
 				<button id="btnOracle">御神体に触れる</button>
 			</section>
 			<div id="reticle" hidden></div>
 			<div id="toast" role="status" hidden></div>
 			<section id="explore" hidden>
-				<span id="exploreHint">ドラッグで見回す ／ 長押し・WASDで進む ／ タップ・Spaceで跳ぶ</span>
 				<button class="ghost" id="btnBack">神託に戻る</button>
 			</section>
 			<section id="oracle" class="panel" hidden>
@@ -452,7 +447,7 @@
 		</div>
 		<dialog id="emaDialog" aria-labelledby="emaTitle">
 			<form method="dialog" id="emaForm">
-				<p class="kicker" id="emaTitle">絵馬 ── 送り主へのお返事</p>
+				<p class="kicker" id="emaTitle">絵馬</p>
 				<div class="ema">
 					<textarea
 						id="emaBody"
@@ -460,13 +455,9 @@
 						rows="5"
 						required
 						placeholder="あけましておめでとう！今年もよろしくね。"
-						aria-describedby="emaNote"
 					></textarea>
 					<span id="emaCount">0 / 200</span>
 				</div>
-				<p class="sub" id="emaNote">
-					書いた絵馬は、この年賀状の送り主にだけ届きます。何度でも書き直せます。
-				</p>
 				<div class="row">
 					<button id="emaSubmit" value="send">奉納する</button
 					><button class="ghost" value="cancel" formnovalidate>やめる</button>
@@ -1434,7 +1425,7 @@ void main(){
 					S.flash = 0.3;
 					setTimeout(() => (S.flash = 0), 140);
 					sound.chime();
-					toast(first ? "絵馬を奉納しました ── 送り主に届きます" : "絵馬を書き直しました");
+					toast(first ? "絵馬を奉納しました" : "絵馬を書き直しました");
 				} catch (err) {
 					toast(`奉納できませんでした（${err.message}）`);
 				} finally {
@@ -2231,7 +2222,6 @@ void main(){
 					p = Math.asin(Math.max(-1, Math.min(1, fz)));
 				if (!gyro) {
 					gyro = { h0: h, h, p };
-					$("exploreHint").textContent = "端末を動かして見回す ／ 長押しで進む ／ タップで跳ぶ";
 				} else {
 					gyro.h = gyro.h + wrap(h - gyro.h) * 0.5;
 					gyro.p += (p - gyro.p) * 0.5;
