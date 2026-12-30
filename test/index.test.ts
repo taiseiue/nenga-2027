@@ -1,7 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vite-plus/test";
 import { verifyAccessJwt } from "../src/access.ts";
-import { snowflake } from "../src/index.ts";
+import { cleanEma, snowflake } from "../src/index.ts";
 import { parseFoot, parsePos } from "../src/presence.ts";
 
 const BASE = "https://nenga.example";
@@ -137,6 +137,30 @@ it("lots, tickets and swapping a lot work end to end", async () => {
 	page = await exports.default.fetch(`${BASE}/ticket/${tid}`).then((r) => r.text());
 	expect(page).toContain('"knots":{"count":1,"mine":0}');
 
+	// 絵馬: 受け取った人が書くと送り主の管理画面に届く。書き直しは上書き。
+	expect(page).toContain('"ema":{"count":0,"mine":null,"body":null}');
+	const ema = (id: string, body: unknown, origin = BASE) =>
+		exports.default.fetch(`${BASE}/ticket/${id}/ema`, {
+			method: "POST",
+			headers: { origin, "content-type": "application/json" },
+			body: JSON.stringify({ body }),
+		});
+	expect((await ema(tid, "ありがとう", "https://evil.example")).status).toBe(403);
+	expect((await ema(tid, "   ")).status).toBe(400);
+	expect((await ema(tid, 42)).status).toBe(400);
+	expect((await ema("123", "ありがとう")).status).toBe(404);
+	expect(await (await ema(tid, "最初の絵馬")).json()).toEqual({
+		count: 1,
+		mine: 0,
+		body: "最初の絵馬",
+	});
+	expect(await (await ema(tid, "今年も<b>よろしく</b>")).json()).toMatchObject({ count: 1 });
+	const adminHtml = await exports.default.fetch(`${BASE}/admin`).then((r) => r.text());
+	expect(adminHtml).toContain("今年も&#60;b&#62;よろしく&#60;/b&#62;");
+	expect(adminHtml).not.toContain("最初の絵馬");
+	page = await exports.default.fetch(`${BASE}/ticket/${tid}`).then((r) => r.text());
+	expect(page).toContain(String.raw`"body":"今年も\u003cb>よろしく\u003c/b>"`);
+
 	expect((await exports.default.fetch(`${BASE}/ticket/123`)).status).toBe(404);
 });
 
@@ -200,4 +224,12 @@ it("presence relays validated positions to other visitors", async () => {
 	a.close();
 	b.close();
 	c.close();
+});
+
+it("cleanEma trims, strips control chars and limits length", () => {
+	expect(cleanEma("  あけおめ\u0007\n\n\n\nことよろ  ")).toBe("あけおめ\n\nことよろ");
+	expect(cleanEma("")).toBeNull();
+	expect(cleanEma("あ".repeat(200))).toHaveLength(200);
+	expect(cleanEma("あ".repeat(201))).toBeNull();
+	expect(cleanEma("👨‍👩‍👧".repeat(200))).not.toBeNull();
 });

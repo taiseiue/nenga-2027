@@ -16,6 +16,9 @@ export interface Ticket {
 	recipient: string;
 	message: string;
 	lot_id: string | null;
+	// 受け取った人から届いた絵馬（emas を LEFT JOIN したときだけ入る）
+	ema?: string | null;
+	ema_at?: number | null;
 }
 
 // Snowflake: 41bit ms since 2026-01-01 | 22bit random.
@@ -38,6 +41,10 @@ function db(): D1Database {
 		// 神木に結ばれたおみくじ。1御札1本、結んだ順は rowid。
 		env.DB.prepare(
 			"CREATE TABLE IF NOT EXISTS knots (ticket_id TEXT PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE)",
+		),
+		// 受け取った人が送り主へ返す絵馬。1御札1枚で、書き直すと上書き。
+		env.DB.prepare(
+			"CREATE TABLE IF NOT EXISTS emas (ticket_id TEXT PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE, body TEXT NOT NULL, at INTEGER NOT NULL)",
 		),
 	]);
 	return env.DB;
@@ -143,7 +150,11 @@ async function admin(req: Request, path: Array<string>): Promise<Response> {
 
 	const [lots, tickets] = await Promise.all([
 		d.prepare("SELECT * FROM lots ORDER BY CAST(id AS INTEGER)").all<Lot>(),
-		d.prepare("SELECT * FROM tickets ORDER BY CAST(id AS INTEGER) DESC").all<Ticket>(),
+		d
+			.prepare(
+				"SELECT t.*, e.body AS ema, e.at AS ema_at FROM tickets t LEFT JOIN emas e ON e.ticket_id = t.id ORDER BY CAST(t.id AS INTEGER) DESC",
+			)
+			.all<Ticket>(),
 	]);
 	const origin = new URL(req.url).origin;
 	if (path[0] === "tickets" && path[1]) {
@@ -158,21 +169,67 @@ async function admin(req: Request, path: Array<string>): Promise<Response> {
 	return html("Not found", 404);
 }
 
-// 全体の本数と、この御札の結び目が何本目か（未結びなら null）。
-// ponytail: rowid の比較で順位を数える。数万本までは問題ない。
-async function knots(id: string): Promise<{ count: number; mine: number | null }> {
+// 全体の数と、この御札の分が何番目か（まだなら null）。神木の結び目と絵馬掛けで共用。
+// ponytail: rowid の比較で順位を数える。数万件までは問題ない。
+async function rank(
+	table: "knots" | "emas",
+	id: string,
+): Promise<{ count: number; mine: number | null }> {
 	const [all, mine] = await env.DB.batch<{ n: number }>([
-		env.DB.prepare("SELECT COUNT(*) AS n FROM knots"),
+		env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`),
 		env.DB.prepare(
-			"SELECT (SELECT COUNT(*) FROM knots WHERE rowid < k.rowid) AS n FROM knots k WHERE ticket_id = ?",
+			`SELECT (SELECT COUNT(*) FROM ${table} WHERE rowid < k.rowid) AS n FROM ${table} k WHERE ticket_id = ?`,
 		).bind(id),
 	]);
 	return { count: all.results[0]?.n ?? 0, mine: mine.results[0]?.n ?? null };
 }
+const knots = (id: string) => rank("knots", id);
+
+const sameOrigin = (req: Request) => req.headers.get("origin") === new URL(req.url).origin;
+
+// 絵馬の本文: 改行以外の制御文字を除き、空行は2行まで、1〜200文字。
+export function cleanEma(s: string): string | null {
+	const t = s
+		.replaceAll(/[^\P{Cc}\n]/gu, "")
+		.replaceAll(/\n{3,}/g, "\n\n")
+		.trim();
+	const n = [...new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(t)].length;
+	return n >= 1 && n <= 200 ? t : null;
+}
+
+async function dedicate(req: Request, id: string): Promise<Response> {
+	if (!sameOrigin(req)) {
+		return new Response("Bad origin", { status: 403 });
+	}
+	let raw: unknown = null;
+	try {
+		raw = await req.json();
+	} catch {
+		// 下で 400
+	}
+	const body =
+		typeof raw === "object" && raw !== null && "body" in raw && typeof raw.body === "string"
+			? cleanEma(raw.body)
+			: null;
+	if (!body) {
+		return Response.json({ error: "絵馬は1〜200文字で書いてください" }, { status: 400 });
+	}
+	db();
+	await schema;
+	await env.DB.prepare(
+		"INSERT INTO emas (ticket_id, body, at) SELECT id, ?, ? FROM tickets WHERE id = ? ON CONFLICT(ticket_id) DO UPDATE SET body = excluded.body, at = excluded.at",
+	)
+		.bind(body, Date.now(), id)
+		.run();
+	const k = await rank("emas", id);
+	if (k.mine === null) {
+		return Response.json({ error: "not found" }, { status: 404 });
+	}
+	return Response.json({ ...k, body });
+}
 
 async function tie(req: Request, id: string): Promise<Response> {
-	const origin = req.headers.get("origin");
-	if (origin !== new URL(req.url).origin) {
+	if (!sameOrigin(req)) {
 		return new Response("Bad origin", { status: 403 });
 	}
 	db();
@@ -220,6 +277,16 @@ async function ticket(id: string): Promise<Response> {
 				? null
 				: { name: t.lot_name, win: t.is_win === 1, url: t.is_win === 1 ? t.gift_url : null },
 		knots: await knots(t.id),
+		ema: {
+			...(await rank("emas", t.id)),
+			body:
+				(
+					await d
+						.prepare("SELECT body FROM emas WHERE ticket_id = ?")
+						.bind(t.id)
+						.first<{ body: string }>()
+				)?.body ?? null,
+		},
 	};
 	// Escape "<" so user text can't close the <script> tag.
 	const json = JSON.stringify(data).replaceAll("<", String.raw`\u003c`);
@@ -238,11 +305,11 @@ export default {
 		if (
 			parts[0] === "ticket" &&
 			parts[1] &&
-			parts[2] === "knot" &&
+			(parts[2] === "knot" || parts[2] === "ema") &&
 			parts.length === 3 &&
 			req.method === "POST"
 		) {
-			return tie(req, parts[1]);
+			return parts[2] === "knot" ? tie(req, parts[1]) : dedicate(req, parts[1]);
 		}
 		if (parts[0] === "presence" && parts.length === 1) {
 			// 他サイトからの接続は断る（WebSocket は CORS の対象外）

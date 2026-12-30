@@ -3,6 +3,11 @@ import type { Lot, Ticket } from "./index.ts";
 const esc = (s: string | null | undefined) =>
 	String(s ?? "").replaceAll(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+const jst = (ms: number | null | undefined) =>
+	ms ? new Date(ms).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) : "";
+const emaCard = (t: Ticket) =>
+	`<figure class="ema"><blockquote>${esc(t.ema)}</blockquote><figcaption>${esc(t.recipient)} 様より · ${esc(jst(t.ema_at))}</figcaption></figure>`;
+
 const layout = (title: string, body: string) => `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} | 電脳初詣 管理</title>
@@ -25,6 +30,10 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--mut
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .win{color:#ffd76a}.lose{color:var(--mut)}.mono{font-size:12px;color:var(--mut);word-break:break-all}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.emas{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.ema{margin:0;padding:22px 18px 14px;background:linear-gradient(#c9a26b,#a97c45);color:#2a1606;clip-path:polygon(50% 0,100% 18%,100% 100%,0 100%,0 18%);border-radius:0 0 6px 6px;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
+.ema blockquote{margin:0 0 10px;white-space:pre-wrap;font-size:15px;line-height:1.7}
+.ema figcaption{font:11px ui-monospace,monospace;color:#5a3a1a}
 </style></head><body><main>${body}</main></body></html>`;
 
 function lotOptions(
@@ -47,20 +56,24 @@ function lotOptions(
 
 export function adminPage(lots: Array<Lot>, tickets: Array<Ticket>, origin: string): string {
 	const lotName = new Map(lots.map((l) => [l.id, l]));
+	const emas = tickets.filter((t) => t.ema).toSorted((a, b) => (b.ema_at ?? 0) - (a.ema_at ?? 0));
 	return layout(
 		"管理",
 		`<h1>電脳初詣 <small>社務所 / ADMIN</small></h1>
+<h2 id="emas">届いた絵馬</h2>
+${emas.length ? `<div class="emas">${emas.map(emaCard).join("")}</div>` : `<p class="lose">まだ絵馬は届いていません</p>`}
 <h2 id="tickets">御札（チケット）</h2>
-<table><thead><tr><th>宛名</th><th>くじ</th><th>URL</th><th></th></tr></thead><tbody>
+<table><thead><tr><th>宛名</th><th>くじ</th><th>URL</th><th>絵馬</th><th></th></tr></thead><tbody>
 ${
 	tickets
 		.map((t) => {
 			const l = t.lot_id ? lotName.get(t.lot_id) : undefined;
 			return `<tr><td>${esc(t.recipient)} 様</td><td class="${l?.is_win ? "win" : "lose"}">${l ? esc(l.name) : "—"}</td>
 <td class="mono"><a href="/ticket/${esc(t.id)}" target="_blank" rel="noopener">${esc(origin)}/ticket/${esc(t.id)}</a></td>
+<td>${t.ema ? "🪵 届きました" : "—"}</td>
 <td><a href="/admin/tickets/${esc(t.id)}">編集</a></td></tr>`;
 		})
-		.join("") || `<tr><td colspan="4" class="lose">まだ御札はありません</td></tr>`
+		.join("") || `<tr><td colspan="5" class="lose">まだ御札はありません</td></tr>`
 }
 </tbody></table>
 
@@ -110,6 +123,8 @@ export function ticketEditPage(
 <p class="row"><span class="mono">${esc(url)}</span>
 <button class="ghost" type="button" onclick="navigator.clipboard.writeText(${esc(JSON.stringify(url))});this.textContent='コピーしました'">URLをコピー</button>
 <a href="/ticket/${esc(t.id)}" target="_blank" rel="noopener">参拝画面を開く ↗</a></p>
+<h2>届いた絵馬</h2>
+${t.ema ? `<div class="emas">${emaCard(t)}</div>` : `<p class="lose">まだ絵馬は届いていません</p>`}
 <h2>編集</h2>
 <form class="card" method="post" action="/admin/tickets/${esc(t.id)}">
 <label>宛名<input name="recipient" required maxlength="100" value="${esc(t.recipient)}"></label>

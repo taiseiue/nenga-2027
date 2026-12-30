@@ -258,6 +258,65 @@
 				padding: 8px 16px;
 				font-size: 12px;
 			}
+			#emaDialog {
+				width: min(440px, calc(100% - 32px));
+				box-sizing: border-box;
+				padding: 22px 24px;
+				color: var(--fg);
+				background: rgba(7, 4, 16, 0.78);
+				-webkit-backdrop-filter: blur(14px);
+				backdrop-filter: blur(14px);
+				border: 1px solid rgba(255, 255, 255, 0.14);
+				border-radius: 10px;
+				box-shadow: 0 0 60px rgba(255, 53, 80, 0.2);
+			}
+			#emaDialog::backdrop {
+				background: rgba(5, 3, 10, 0.55);
+			}
+			.ema {
+				position: relative;
+				padding: 34px 20px 26px;
+				background:
+					repeating-linear-gradient(92deg, transparent 0 7px, rgba(90, 50, 20, 0.08) 7px 9px),
+					linear-gradient(#d8b37c, #b08550);
+				clip-path: polygon(50% 0, 100% 22%, 100% 100%, 0 100%, 0 22%);
+				border-radius: 0 0 8px 8px;
+			}
+			.ema::before {
+				content: "";
+				position: absolute;
+				top: 14px;
+				left: 50%;
+				width: 10px;
+				height: 10px;
+				margin-left: -5px;
+				border-radius: 50%;
+				background: #5a2e14;
+				box-shadow: 0 0 0 3px #e9442f;
+			}
+			.ema textarea {
+				width: 100%;
+				box-sizing: border-box;
+				border: 0;
+				background: transparent;
+				resize: none;
+				font: 17px/1.8 var(--min);
+				color: #2a1606;
+				outline: none;
+			}
+			.ema textarea::placeholder {
+				color: rgba(42, 22, 6, 0.45);
+			}
+			#emaCount {
+				position: absolute;
+				right: 14px;
+				bottom: 8px;
+				font: 11px var(--mono);
+				color: rgba(42, 22, 6, 0.6);
+			}
+			#emaCount.over {
+				color: #b3001b;
+			}
 			#toast {
 				position: fixed;
 				top: 18%;
@@ -370,9 +429,35 @@
 						>ギフト券を受け取る</a
 					>
 				</div>
-				<div class="row"><button class="ghost" id="btnExplore">社殿を探索する</button></div>
+				<div class="row">
+					<button class="ghost" id="btnEma">送り主へ絵馬を書く</button
+					><button class="ghost" id="btnExplore">社殿を探索する</button>
+				</div>
 			</section>
 		</div>
+		<dialog id="emaDialog" aria-labelledby="emaTitle">
+			<form method="dialog" id="emaForm">
+				<p class="kicker" id="emaTitle">絵馬 ── 送り主へのお返事</p>
+				<div class="ema">
+					<textarea
+						id="emaBody"
+						maxlength="400"
+						rows="5"
+						required
+						placeholder="あけましておめでとう！今年もよろしくね。"
+						aria-describedby="emaNote"
+					></textarea>
+					<span id="emaCount">0 / 200</span>
+				</div>
+				<p class="sub" id="emaNote">
+					書いた絵馬は、この年賀状の送り主にだけ届きます。何度でも書き直せます。
+				</p>
+				<div class="row">
+					<button id="emaSubmit" value="send">奉納する</button
+					><button class="ghost" value="cancel" formnovalidate>やめる</button>
+				</div>
+			</form>
+		</dialog>
 		<script>
 			"use strict";
 			const T = /*__TICKET__*/ null ?? {
@@ -564,7 +649,7 @@ uniform float uTime;
 			const FS_SCENE =
 				COMMON +
 				`
-uniform vec2 uRes,uLook; uniform sampler2D uHeat; uniform vec4 uOrb[16],uStepAt[8]; uniform float uTouch,uKnots,uMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
+uniform vec2 uRes,uLook; uniform sampler2D uHeat; uniform vec4 uOrb[16],uStepAt[8]; uniform float uTouch,uKnots,uMine,uEmas,uEmaMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
 uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC;
 in vec2 vUv; out vec4 o;
 float gGlow;
@@ -678,6 +763,27 @@ vec2 shinboku(vec3 p){
  r.x=max(r.x,p.y-hallCut());
  return r;
 }
+// 絵馬掛け: 奉納された絵馬の数(uEmas)だけ板が掛かる。自分の一枚(uEmaMine)は光る。文字は描かない
+vec2 emakake(vec3 p){
+ vec3 q=p-vec3(7.5,0.,uDeityZ-5.5);
+ float bd=sdBox(q-vec3(0,1.3,0),vec3(.6,1.4,2.3));
+ if(bd>.5) return vec2(bd,0.);
+ vec2 r=vec2(1e9,0.);
+ vec3 pq=q; pq.z=abs(pq.z)-1.9;
+ UK(sdCylY(pq-vec3(0,1.15,0),.06,1.15),13.);
+ UK(sdBox(q-vec3(0,2.38,0),vec3(.32,.04,2.15)),9.);
+ float row=clamp(floor((q.y-1.25)/.36+.5),0.,2.), by=1.25+row*.36;
+ UK(sdBox(q-vec3(0,by,0),vec3(.025,.02,1.9)),13.);
+ float ci=clamp(floor((q.z+1.75)/.25+.5),0.,14.), eid=row*15.+ci;
+ if(eid<uEmas){
+  vec3 eq=q-vec3(-.05,by-.12,-1.75+ci*.25);
+  eq.xy*=rot((h11(eid*3.1)-.5)*.12);
+  float plate=max(sdBox(eq,vec3(.012,.09,.1)),eq.y-.05+abs(eq.z)*.4);
+  UK(plate,abs(eid-uEmaMine)<.5?15.:16.);
+ }
+ r.x=max(r.x,p.y-hallCut());
+ return r;
+}
 vec2 map(vec3 p){
  vec2 r=vec2(p.y,3.);
  const float sp=4.;
@@ -709,7 +815,7 @@ vec2 map(vec3 p){
    gGlow+=.0008/(.001+rr*rr);
    if(rr<r.x) r=vec2(rr,6.);
   }
-  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; hh=shinboku(p); if(hh.x<r.x) r=hh; }
+  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; hh=shinboku(p); if(hh.x<r.x) r=hh; hh=emakake(p); if(hh.x<r.x) r=hh; }
  }
  return r;
 }
@@ -792,7 +898,8 @@ void main(){
   else if(m<11.5) col=vec3(1.,.62,.28)*3.;
   else if(m<12.5) col=vec3(.78,.66,.42)*(.3+.7*dif)*(.85+.15*sin(p.x*40.+p.y*25.));
   else if(m<13.5) col=vec3(.1,.06,.045)*(.3+.9*dif)+uColB*fre*.6;
-  else col=uColC*2.2+vec3(.6);
+  else if(m<15.5) col=uColC*2.2+vec3(.6);
+  else col=vec3(.78,.58,.33)*(.35+.8*dif)+uColB*fre*.4;
   if(p.z>uDeityZ+1.2){ float e=p.y-hallCut(); if(e>-.12&&uBuild<1.) col+=uColB*3.*smoothstep(-.12,0.,e); }
   if(uShrine>.01&&m<3.5){ vec3 lp=vec3(0,1.9,uDeityZ)-p; col+=uColC*uShrine*clamp(dot(nn,normalize(lp)),0.,1.)*3./(1.+dot(lp,lp)*.15); }
   col=mix(col,skyc,1.-exp(-t*.03));
@@ -1264,6 +1371,65 @@ void main(){
 			let knotCount = T.knots?.count ?? 0,
 				knotMine = T.knots?.mine ?? null,
 				tying = false;
+			// 絵馬: 送り主へのお返事。神託画面のボタンか、探索中に絵馬掛けへ近づくと書ける
+			let emaCount = T.ema?.count ?? 0,
+				emaMine = T.ema?.mine ?? null,
+				emaBody = T.ema?.body ?? null,
+				emaNear = false;
+			const graphemes = (s) =>
+				[...new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(s)].length;
+			function emaLabel() {
+				$("btnEma").textContent = emaBody ? "絵馬を書き直す" : "送り主へ絵馬を書く";
+			}
+			function openEma() {
+				const d = $("emaDialog");
+				if (d.open) return;
+				keys.clear();
+				release();
+				$("emaBody").value = emaBody ?? "";
+				$("emaBody").dispatchEvent(new Event("input"));
+				d.showModal();
+			}
+			$("emaBody").addEventListener("input", () => {
+				const n = graphemes($("emaBody").value.trim());
+				$("emaCount").textContent = `${n} / 200`;
+				$("emaCount").classList.toggle("over", n > 200);
+				$("emaSubmit").disabled = n < 1 || n > 200;
+			});
+			$("emaForm").addEventListener("submit", async (e) => {
+				if (e.submitter?.value !== "send") return;
+				e.preventDefault();
+				$("emaSubmit").disabled = true;
+				try {
+					const r = await fetch(`/ticket/${encodeURIComponent(T.id)}/ema`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ body: $("emaBody").value }),
+					});
+					const k = await r.json();
+					if (!r.ok) throw new Error(k.error || String(r.status));
+					const first = !emaBody;
+					emaCount = k.count;
+					emaMine = k.mine;
+					emaBody = k.body;
+					emaLabel();
+					$("emaDialog").close();
+					touch = 0.6;
+					S.flash = 0.3;
+					setTimeout(() => (S.flash = 0), 140);
+					toast(first ? "絵馬を奉納しました ── 送り主に届きます" : "絵馬を書き直しました");
+				} catch (err) {
+					toast(`奉納できませんでした（${err.message}）`);
+				} finally {
+					$("emaSubmit").disabled = false;
+				}
+			});
+			$("btnEma").onclick = openEma;
+			emaLabel();
+			function nearEmaRack() {
+				const z = Math.max(-7.4, Math.min(-3.6, camZ - anchorZ));
+				return Math.hypot(camX - 7.5, camZ - anchorZ - z) < 1.6;
+			}
 			function nearRack() {
 				const z = Math.max(-8.4, Math.min(-3.2, camZ - anchorZ));
 				return Math.hypot(camX + 8, camZ - anchorZ - z) < 1.6;
@@ -1342,6 +1508,10 @@ void main(){
 					lastCell = c;
 				}
 				if (stage === "explore" && knotMine === null && !tying && nearRack()) tieKnot();
+				// 絵馬掛けに近づいたら一度だけ開く（離れるまで再度は開かない）
+				const ne = stage === "explore" && nearEmaRack();
+				if (ne && !emaNear) openEma();
+				emaNear = ne;
 				const inShrine = stage === "shrine" || stage === "oracle" || stage === "explore";
 				if (inShrine && ws?.readyState === 1) {
 					const pos = (stage === "explore" ? [camX, jumpY, camZ - anchorZ] : spot)
@@ -1386,6 +1556,8 @@ void main(){
 					uHeat: heatTex(),
 					uTouch: touch,
 					uKnots: knotCount,
+					uEmas: emaCount,
+					uEmaMine: emaMine ?? -1,
 					uMine: knotMine ?? -1,
 					uExplore: explore,
 					uWarp: S.warp,
@@ -1686,6 +1858,7 @@ void main(){
 					return true;
 				if (Math.hypot(x + 8, z - (anchorZ - 2.6)) < 0.9) return true;
 				if (Math.abs(x + 8) < 0.3 && z < anchorZ - 3.1 && z > anchorZ - 8.5) return true;
+				if (Math.abs(x - 7.5) < 0.45 && z < anchorZ - 3.4 && z > anchorZ - 7.6) return true;
 				return Math.abs(x) > 14 || z < anchorZ - 30 || z > anchorZ + 14;
 			}
 			const KEYMAP = {
@@ -1703,6 +1876,7 @@ void main(){
 				if (stage === "explore" && jumpY === 0 && jumpV === 0) jumpV = 5.5;
 			};
 			addEventListener("keydown", (e) => {
+				if ($("emaDialog").open) return;
 				if (stage === "explore" && e.code === "Space") {
 					jump();
 					e.preventDefault();
