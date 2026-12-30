@@ -96,7 +96,10 @@ it("lots, tickets and swapping a lot work end to end", async () => {
 		).status,
 	).toBe(303);
 	expect((await post("/admin/lots", { name: "残念", is_win: "0" })).status).toBe(303);
-	const lots = await exports.default.fetch(`${BASE}/admin`).then((r) => r.text());
+	const adminRes = await exports.default.fetch(`${BASE}/admin`);
+	// "no-referrer" makes browsers send `Origin: null` on form posts, which the origin check rejects.
+	expect(adminRes.headers.get("referrer-policy")).toBe("same-origin");
+	const lots = await adminRes.text();
 	const ids = [...lots.matchAll(/<option value="(\d{10,})"/g)].map((m) => m[1]);
 	expect(ids).toHaveLength(2);
 

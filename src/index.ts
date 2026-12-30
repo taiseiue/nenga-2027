@@ -43,7 +43,7 @@ const html = (body: string, status = 200) =>
 		headers: {
 			"content-type": "text/html; charset=utf-8",
 			"x-robots-tag": "noindex",
-			"referrer-policy": "no-referrer",
+			"referrer-policy": "same-origin",
 		},
 	});
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
