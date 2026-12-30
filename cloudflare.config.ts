@@ -13,7 +13,8 @@ export default defineConfig({
 			issues: { enabled: true },
 		},
 		env: {
-			WORLD: bindings.text("World"),
+			DB: bindings.d1({ name: "nenga-2027" }),
+			ADMIN_PASSWORD: bindings.secret(),
 		},
 	},
 });

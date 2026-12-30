@@ -1,0 +1,1304 @@
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+		<meta name="robots" content="noindex" />
+		<title>電脳初詣 ── 謹賀新年 2027</title>
+		<style>
+			:root {
+				--red: #ff3550;
+				--cy: #5ff6ff;
+				--fg: #f4eaff;
+				--mut: #a597c4;
+				--min: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+				--mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+			}
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				background: #05030a;
+				color: var(--fg);
+				overflow: hidden;
+				font-family: var(--min);
+			}
+			#gl {
+				position: fixed;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				display: block;
+				touch-action: none;
+			}
+			#ui {
+				position: fixed;
+				inset: 0;
+				pointer-events: none;
+				display: grid;
+				place-items: end center;
+				padding: max(16px, env(safe-area-inset-bottom)) 16px;
+			}
+			.panel {
+				pointer-events: auto;
+				box-sizing: border-box;
+				width: min(580px, 100%);
+				max-height: calc(100dvh - 32px);
+				overflow: auto;
+				background: rgba(7, 4, 16, 0.58);
+				-webkit-backdrop-filter: blur(12px);
+				backdrop-filter: blur(12px);
+				border: 1px solid rgba(255, 255, 255, 0.12);
+				border-radius: 10px;
+				padding: 22px 24px;
+				box-shadow: 0 0 40px rgba(255, 53, 80, 0.12);
+				animation: in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+			}
+			.panel[hidden] {
+				display: none;
+			}
+			@keyframes in {
+				from {
+					opacity: 0;
+					transform: translateY(16px);
+					filter: blur(6px);
+				}
+			}
+			#boot {
+				align-self: center;
+				background: rgba(0, 0, 0, 0.45);
+				font-family: var(--mono);
+				font-size: 13px;
+				line-height: 1.75;
+			}
+			#log {
+				margin: 0;
+				white-space: pre-wrap;
+				color: #9fffd2;
+				min-height: 10.5em;
+			}
+			.loading {
+				margin-top: 12px;
+				font-family: var(--min);
+				font-size: 20px;
+				letter-spacing: 0.18em;
+				color: var(--fg);
+			}
+			.bar {
+				height: 2px;
+				background: rgba(255, 255, 255, 0.1);
+				margin-top: 12px;
+				overflow: hidden;
+			}
+			.bar i {
+				display: block;
+				height: 100%;
+				width: 0;
+				background: linear-gradient(90deg, var(--red), var(--cy));
+				transition: width 0.3s;
+			}
+			.kicker {
+				margin: 0 0 6px;
+				font: 12px var(--mono);
+				letter-spacing: 0.35em;
+				color: var(--cy);
+			}
+			h1,
+			h2 {
+				font-weight: 600;
+				margin: 0 0 8px;
+				letter-spacing: 0.12em;
+			}
+			h1 {
+				font-size: clamp(26px, 6vw, 40px);
+			}
+			h2 {
+				font-size: clamp(22px, 5vw, 30px);
+			}
+			.sub {
+				color: var(--mut);
+				font-size: 14px;
+				line-height: 1.8;
+				margin: 8px 0 16px;
+			}
+			.kana {
+				font: 13px var(--mono);
+				color: var(--mut);
+				letter-spacing: 0.2em;
+				margin: 0 0 12px;
+			}
+			.message {
+				white-space: pre-wrap;
+				line-height: 2;
+				font-size: 16px;
+				border-left: 2px solid var(--red);
+				padding: 4px 0 4px 14px;
+				margin: 14px 0 18px;
+			}
+			.tags {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+				padding: 0;
+				margin: 0;
+				list-style: none;
+			}
+			.tags li {
+				font: 12px var(--mono);
+				border: 1px solid rgba(95, 246, 255, 0.4);
+				color: var(--cy);
+				padding: 2px 8px;
+				border-radius: 99px;
+			}
+			button,
+			.btn {
+				font: 600 16px var(--min);
+				letter-spacing: 0.3em;
+				color: #fff;
+				background: linear-gradient(180deg, #ff4a60, #c3122b);
+				border: 0;
+				border-top: 4px solid #1b0e0e;
+				padding: 12px 26px;
+				cursor: pointer;
+				border-radius: 2px;
+				box-shadow: 0 0 24px rgba(255, 53, 80, 0.45);
+				text-decoration: none;
+				display: inline-block;
+			}
+			button:hover,
+			.btn:hover {
+				filter: brightness(1.15);
+			}
+			button:focus-visible,
+			.btn:focus-visible {
+				outline: 2px solid var(--cy);
+				outline-offset: 3px;
+			}
+			button.ghost {
+				background: transparent;
+				border: 1px solid rgba(255, 255, 255, 0.25);
+				box-shadow: none;
+				font-size: 13px;
+				color: var(--mut);
+			}
+			.oracle {
+				display: grid;
+				grid-template-columns: 1fr auto;
+				gap: 18px;
+				align-items: start;
+			}
+			@media (max-width: 560px) {
+				.oracle {
+					grid-template-columns: 1fr;
+				}
+				#omamori {
+					justify-self: center;
+				}
+			}
+			#fortune {
+				font-size: clamp(40px, 10vw, 64px);
+				letter-spacing: 0.2em;
+				color: #fff;
+				text-shadow: 0 0 18px var(--red);
+			}
+			dl {
+				display: grid;
+				grid-template-columns: auto 1fr;
+				gap: 4px 12px;
+				margin: 8px 0 0;
+				font-size: 14px;
+			}
+			dt {
+				color: var(--cy);
+			}
+			dd {
+				margin: 0;
+			}
+			#omamori {
+				width: 150px;
+				height: 225px;
+				filter: drop-shadow(0 0 14px rgba(95, 246, 255, 0.35));
+			}
+			#lot {
+				margin-top: 18px;
+				padding-top: 14px;
+				border-top: 1px dashed rgba(255, 255, 255, 0.2);
+			}
+			#lot.win #lotState {
+				color: #ffd76a;
+				text-shadow: 0 0 12px #ffb000;
+			}
+			.row {
+				display: flex;
+				gap: 10px;
+				flex-wrap: wrap;
+				align-items: center;
+				margin-top: 16px;
+			}
+			#hud {
+				position: fixed;
+				left: 12px;
+				top: 10px;
+				font: 11px var(--mono);
+				color: rgba(220, 200, 255, 0.55);
+				letter-spacing: 0.1em;
+				pointer-events: none;
+				mix-blend-mode: screen;
+			}
+			.sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip: rect(0 0 0 0);
+			}
+		</style>
+	</head>
+	<body>
+		<canvas id="gl" aria-hidden="true"></canvas>
+		<div id="hud" aria-hidden="true"></div>
+		<div id="ui">
+			<section id="boot" class="panel" aria-live="polite">
+				<pre id="log"></pre>
+				<div class="loading">祈りをレンダリングしています<span id="dots"></span></div>
+				<div class="bar"><i id="bar"></i></div>
+			</section>
+			<section id="approach" class="panel" hidden>
+				<p class="kicker">謹賀新年 ／ 二〇二七</p>
+				<h1><span id="recipient"></span> 様</h1>
+				<p class="sub">
+					電脳初詣へようこそ。<br />画面をなぞると、祈りの軌跡が空間に刻まれます。タップで柏手を。
+				</p>
+				<button id="btnEnter">鳥居をくぐる</button>
+			</section>
+			<section id="shrine" class="panel" hidden>
+				<p class="kicker" id="deityNo"></p>
+				<h2 id="deityName"></h2>
+				<p class="kana" id="deityKana"></p>
+				<ul class="tags" id="benefits"></ul>
+				<div class="message" id="message"></div>
+				<button id="btnOracle">神託を受ける</button>
+			</section>
+			<section id="oracle" class="panel" hidden>
+				<div class="oracle">
+					<div>
+						<p class="kicker">電脳御神籤</p>
+						<div id="fortune"></div>
+						<dl id="fortuneList"></dl>
+					</div>
+					<canvas id="omamori" role="img"></canvas>
+				</div>
+				<div id="lot" hidden>
+					<p class="kicker">お年玉くじ</p>
+					<h2 id="lotState"></h2>
+					<p id="lotName" class="sub"></p>
+					<a id="giftLink" class="btn" target="_blank" rel="noopener noreferrer" hidden
+						>ギフト券を受け取る</a
+					>
+				</div>
+				<div class="row"><button class="ghost" id="btnReplay">もう一度参拝する</button></div>
+			</section>
+		</div>
+		<script>
+			"use strict";
+			const T = /*__TICKET__*/ null ?? {
+				id: "1234567890123456789",
+				recipient: "参拝者",
+				message: "あけましておめでとうございます。\n本年もよろしくお願いいたします。",
+				lot: { name: "デモ用ギフト券", win: true, url: "https://example.com/" },
+			};
+			const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+			const $ = (id) => document.getElementById(id);
+
+			// ───────── Seed付き乱数: 八百万通りのシード ─────────
+			function cyrb53(s, seed = 0) {
+				let h1 = 0xdeadbeef ^ seed,
+					h2 = 0x41c6ce57 ^ seed;
+				for (let i = 0; i < s.length; i++) {
+					const c = s.charCodeAt(i);
+					h1 = Math.imul(h1 ^ c, 2654435761);
+					h2 = Math.imul(h2 ^ c, 1597334677);
+				}
+				h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+				h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+				return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+			}
+			function mulberry32(a) {
+				return () => {
+					a |= 0;
+					a = (a + 0x6d2b79f5) | 0;
+					let t = Math.imul(a ^ (a >>> 15), 1 | a);
+					t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+					return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+				};
+			}
+			const YAOYOROZU = 8000000;
+			const deityNo = (cyrb53(T.id) % YAOYOROZU) + 1;
+			const R = mulberry32(Math.imul(deityNo, 2654435761) ^ 0x9e3779b9); // the god depends ONLY on deityNo
+			const pick = (rng, a) => a[Math.floor(rng() * a.length)];
+			function kanjiNum(n) {
+				const d = "〇一二三四五六七八九",
+					u = ["千", "百", "十", ""];
+				const part = (x) =>
+					[...String(x).padStart(4, "0")]
+						.map((c, i) => (+c ? (+c === 1 && u[i] ? "" : d[+c]) + u[i] : ""))
+						.join("");
+				const man = Math.floor(n / 10000);
+				return (man ? part(man) + "万" : "") + part(n % 10000);
+			}
+			function hsl(h, s, l) {
+				// → [r,g,b] 0..1
+				h = ((h % 1) + 1) % 1;
+				const a = s * Math.min(l, 1 - l);
+				const f = (n) => {
+					const k = (n + h * 12) % 12;
+					return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+				};
+				return [f(0), f(8), f(4)];
+			}
+
+			const hue = R();
+			const god = {
+				colA: hsl(hue, 0.85, 0.5),
+				colB: hsl(hue + 0.3 + R() * 0.4, 0.95, 0.55),
+				colC: hsl(hue + 0.55, 0.9, 0.6),
+				seed: [R(), R(), R(), R()],
+				morph: [0.25 + R() * 0.5, 3 + R() * 5, R() * 0.14, 2 + R() * 6],
+				twist: (R() - 0.5) * 0.35,
+				title:
+					pick(R, [
+						"電",
+						"量子",
+						"位相",
+						"演算",
+						"虚数",
+						"零壱",
+						"光速",
+						"波動",
+						"再帰",
+						"並列",
+						"暗号",
+						"雲上",
+						"深層",
+						"閃光",
+						"微分",
+						"星間",
+						"極彩",
+						"静寂",
+					]) +
+					pick(R, [
+						"結び",
+						"導き",
+						"守り",
+						"祓い",
+						"鳴り",
+						"映し",
+						"紡ぎ",
+						"照らし",
+						"継ぎ",
+						"渡し",
+						"鎮め",
+						"興し",
+					]) +
+					"の神",
+				kana:
+					pick(R, ["アメノ", "クニノ", "タカ", "ヤソ", "アマツ", "ワタツ", "オオ", "サイバ", ""]) +
+					Array.from({ length: 2 + Math.floor(R() * 3) }, () =>
+						pick(R, [..."マテラスツクヨミホヒコトサカナギイウケモタワシロハニヤリル"]),
+					).join("") +
+					pick(R, ["ノカミ", "ノミコト", "ヒメノカミ", "ヌシノカミ", "ワケノカミ"]),
+				benefits: [
+					...new Set(
+						Array.from({ length: 3 }, () =>
+							pick(R, [
+								"デプロイ成就",
+								"バグ退散",
+								"通信安全",
+								"キャッシュ繁盛",
+								"家内安全",
+								"学業成就",
+								"縁結び",
+								"無病息災",
+								"商売繁盛",
+								"低遅延",
+								"締切厄除",
+								"冪等祈願",
+								"睡眠充足",
+								"金運上昇",
+							]),
+						),
+					),
+				],
+			};
+
+			// per-person omikuji
+			const RO = mulberry32(cyrb53(T.id + ":omikuji"));
+			const fortune = (() => {
+				const r = RO();
+				return r < 0.17
+					? "大吉"
+					: r < 0.37
+						? "吉"
+						: r < 0.57
+							? "中吉"
+							: r < 0.73
+								? "小吉"
+								: r < 0.9
+									? "末吉"
+									: "凶";
+			})();
+			const fortuneLines = Object.entries({
+				願望: [
+					"思うままに叶う。ただしコミットは小さく",
+					"焦らず待てば叶う",
+					"他人の力を借りて叶う",
+					"叶う。バックアップを忘れずに",
+				],
+				待人: [
+					"来る。通知をオンにせよ",
+					"遅れて来る。タイムアウトを延ばせ",
+					"音信あり",
+					"来ずとも便りあり",
+				],
+				失物: ["出る。履歴を辿れ", "高き所から出る", "キャッシュの中にあり", "遅れて出る"],
+				学問: ["励めば成就", "基礎を固めよ", "新しき言語を学べ", "夜更かしせずとも可"],
+				商売: ["利益あり", "急がば回れ", "新しき縁が益をもたらす", "売買ともに吉"],
+				恋愛: ["誠意をもって吉", "既読を急かすな", "縁あり。近くを見よ", "待てば良し"],
+				健康: ["画面から目を離せ", "睡眠を大切に。快方へ", "歩けば吉", "心配なし"],
+				通信: ["安定。遅延なし", "時に途絶えるも回復す", "帯域に恵まれる", "暗号を強くせよ"],
+			}).map(([k, v]) => [k, pick(RO, v)]);
+
+			// ───────── GLSL ─────────
+			const COMMON = `#version 300 es
+precision highp float;
+#define PI 3.14159265
+float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
+float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float h31(vec3 q){q=fract(q*.1031);q+=dot(q,q.zyx+31.32);return fract((q.x+q.y)*q.z);}
+float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+uniform float uTime;
+`;
+			const VS_QUAD =
+				COMMON +
+				`in vec2 aPos; out vec2 vUv; void main(){vUv=aPos*.5+.5;gl_Position=vec4(aPos,0,1);}`;
+
+			// SDF・Raymarching: 無限回廊の鳥居 + 変形し続ける御神体 + Domain Warping な空と空間転移
+			const FS_SCENE =
+				COMMON +
+				`
+uniform vec2 uRes,uLook; uniform float uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal;
+uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC;
+in vec2 vUv; out vec4 o;
+float gGlow;
+float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
+float sdCylY(vec3 p,float r,float h){vec2 d=abs(vec2(length(p.xz),p.y))-vec2(r,h);return min(max(d.x,d.y),0.)+length(max(d,0.));}
+float sdTorus(vec3 p,vec2 t){return length(vec2(length(p.xz)-t.x,p.y))-t.y;}
+float sdOcta(vec3 p,float s){p=abs(p);return (p.x+p.y+p.z-s)*.57735;}
+vec2 torii(vec3 p){
+ vec3 q=vec3(abs(p.x)-1.5,p.y-1.6,p.z);
+ float red=sdCylY(q,.15-.015*p.y,1.6);
+ vec3 k=p; k.y-=3.35+.07*p.x*p.x;
+ float kasa=sdBox(k,vec3(2.45,.12,.2))-.03;
+ red=min(red,sdBox(p-vec3(0,3.07,0),vec3(2.1,.09,.15)));
+ red=min(red,sdBox(p-vec3(0,2.55,0),vec3(2.05,.08,.09)));
+ red=min(red,sdBox(p-vec3(0,2.82,0),vec3(.09,.2,.07)));
+ return kasa<red?vec2(kasa,2.):vec2(red,1.);
+}
+float deity(vec3 q){
+ float s=max(uShrine,.001); q/=s;
+ q.xz*=rot(uTime*.4); q.xy*=rot(uTime*.27+uSeed.w*6.);
+ vec4 w=.5+.5*sin(uTime*uMorph.x+uSeed*6.283+vec4(0,1.6,3.1,4.7)); w*=w; w/=dot(w,vec4(1));
+ float k=uMorph.y;
+ vec4 d4=vec4(length(q)-1., sdTorus(q,vec2(.85,.32)), sdOcta(q,1.35),
+   max(abs(dot(sin(q*k),cos(q.zxy*k)))/k-.04,length(q)-1.15));
+ float d=dot(w,d4);
+ d+=uMorph.z*sin(q.x*uMorph.w+uTime*1.3)*sin(q.y*uMorph.w-uTime)*sin(q.z*uMorph.w+uTime*.7);
+ return d*s*.6;
+}
+vec2 map(vec3 p){
+ vec2 r=vec2(p.y,3.);
+ const float sp=4.;
+ float id=floor(p.z/sp+.5);
+ vec3 q=p; q.z-=id*sp;
+ float hid=h11(id*1.37+uSeed.x*91.);
+ q.y-=1.8; q.xy*=rot(id*uTwist*sin(uTime*.13)+(hid-.5)*.3*uSeed.y); q.y+=1.8;
+ float sc=1.+.22*sin(uTime*.7+id*.9)*uSeed.z;
+ float g=step(.86,hid)*step(.55,fract(uTime*.5+hid*7.));
+ q.x+=g*.25*sign(sin(q.y*14.+uTime*25.));
+ vec2 t=torii(q/sc); t.x*=sc;
+ if(t.x<r.x) r=t;
+ // 天に逆さに浮かぶ鳥居
+ vec3 s=p; s.y=11.5-s.y; s.z+=2.;
+ float id2=floor(s.z/(sp*2.)+.5); s.z-=id2*sp*2.; s.xz*=rot(uTime*.12+id2*1.7);
+ vec2 t2=torii(s/1.25); t2.x*=1.25;
+ if(t2.x<r.x) r=vec2(t2.x,4.);
+ if(uShrine>.001){
+  vec3 c=p-vec3(0,1.9,uDeityZ);
+  float dd=deity(c);
+  gGlow+=.0015/(.03+dd*dd);
+  if(dd<r.x) r=vec2(dd,5.);
+  for(int i=0;i<3;i++){
+   vec3 rq=c; rq.yz*=rot(uTime*(.3+.2*float(i))+float(i)*2.1); rq.xy*=rot(uSeed.y*6.+float(i));
+   float rr=sdTorus(rq,vec2((1.9+.4*float(i))*uShrine,.02));
+   gGlow+=.0008/(.001+rr*rr);
+   if(rr<r.x) r=vec2(rr,6.);
+  }
+ }
+ return r;
+}
+vec3 normal(vec3 p){vec2 e=vec2(.002,-.002);
+ return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
+vec3 sky(vec3 rd){
+ vec3 p=rd*2.+vec3(0,0,uTime*.03);
+ vec3 q=vec3(fbm(p),fbm(p+vec3(5.2,1.3,2.)),0.);
+ float f=fbm(p+3.*q);
+ vec3 c=mix(vec3(.01,0.,.03),uColA*.4,f*f*1.5)+uColB*.22*q.x*q.x*q.x;
+ c+=pow(h31(floor(rd*260.)),90.)*2.;
+ return c;
+}
+void main(){
+ vec2 uv=(gl_FragCoord.xy*2.-uRes)/uRes.y;
+ vec3 ro=vec3(0,1.45,uCamZ);
+ vec3 rd=normalize(vec3(uv,uFocal));
+ if(uWarp>.001){ // Domain Warping: 鳥居をくぐる瞬間の空間転移
+  vec3 wp=vec3(uv*1.5,uTime*.6);
+  vec2 q=vec2(fbm(wp),fbm(wp+vec3(5.2,1.3,2.8)));
+  vec2 r=vec2(fbm(wp+vec3(4.*q+vec2(1.7,9.2),0.)),fbm(wp+vec3(4.*q+vec2(8.3,2.8),0.)));
+  rd.xy+=(r-.5)*uWarp*1.4; rd=normalize(rd);
+ }
+ rd.yz*=rot(uLook.y); rd.xz*=rot(uLook.x); rd.xy*=rot(uRoll);
+ vec3 skyc=sky(rd);
+ gGlow=0.;
+ float t=.05,n=0.; vec2 h=vec2(0);
+ for(int i=0;i<160;i++){
+  if(float(i)>=uSteps) break;
+  h=map(ro+rd*t);
+  if(h.x<.001*t||t>90.) break;
+  t+=h.x*.75; n++;
+ }
+ float glow=gGlow;
+ vec3 col=skyc;
+ if(t<90.){
+  vec3 p=ro+rd*t, nn=normal(p);
+  vec3 l=normalize(vec3(.4,.9,-.3));
+  float dif=clamp(dot(nn,l),0.,1.), fre=pow(1.-clamp(dot(nn,-rd),0.,1.),3.);
+  float m=h.y;
+  if(m<1.5) col=vec3(.85,.09,.07)*(.25+.9*dif)+uColB*fre*.9;
+  else if(m<2.5) col=vec3(.03,.02,.03)+uColB*fre*.6;
+  else if(m<3.5){
+   vec2 gp=abs(fract(p.xz)-.5);
+   float line=smoothstep(.46,.5,max(gp.x,gp.y));
+   float scan=1.+3.*exp(-abs(fract(p.z*.04-uTime*.25)-.5)*24.);
+   col=vec3(.012,.008,.02)+uColB*line*.5*scan+skyc*.15;
+  }
+  else if(m<4.5) col=uColB*(.08+fre*1.6)+uColA*dif*.1;
+  else if(m<5.5) col=(.5+.5*cos(6.283*(vec3(0,.33,.67)+dot(nn,rd)*.6+uTime*.05+uSeed.x)))*(.3+.7*dif)+uColC*fre*2.;
+  else col=uColC*2.5;
+  if(uShrine>.01&&m<3.5){ vec3 lp=vec3(0,1.9,uDeityZ)-p; col+=uColC*uShrine*clamp(dot(nn,normalize(lp)),0.,1.)*3./(1.+dot(lp,lp)*.15); }
+  col=mix(col,skyc,1.-exp(-t*.03));
+ }
+ col+=glow*uColC*.35+n/uSteps*.12*uColB;
+ o=vec4(col,1);
+}`;
+
+			// Curl Noise: 神聖な粒子の流れと線香の煙
+			const VS_PART =
+				COMMON +
+				`
+in float aId;
+uniform vec2 uRes,uLook; uniform float uCamZ,uShrine,uDeityZ,uWarp,uRoll,uFocal; uniform vec3 uColA,uColB;
+out vec3 vCol;
+vec3 pot(vec3 p){return vec3(noise(p),noise(p+vec3(31.4,17.1,5.9)),noise(p+vec3(-7.3,43.7,19.2)));}
+vec3 curl(vec3 p){const float e=.08;
+ vec3 dx=pot(p+vec3(e,0,0))-pot(p-vec3(e,0,0)), dy=pot(p+vec3(0,e,0))-pot(p-vec3(0,e,0)), dz=pot(p+vec3(0,0,e))-pot(p-vec3(0,0,e));
+ return vec3(dy.z-dz.y,dz.x-dx.z,dx.y-dy.x)/(2.*e);}
+void main(){
+ const float life=7.;
+ float ph=h11(aId*.731), a=fract(uTime/life+ph), cyc=floor(uTime/life+ph);
+ float r1=h11(aId*1.13+cyc*7.1),r2=h11(aId*2.71+cyc*3.3),r3=h11(aId*.37+cyc*5.7),r4=h11(aId*4.1+cyc*1.9);
+ float inc=step(r4,uShrine*.85);
+ vec3 dust=vec3((r1-.5)*10.,r2*4.5,uCamZ+1.+r3*30.);
+ vec3 smoke=vec3(sign(r4-.425)*1.9+(r1-.5)*.25,.35,uDeityZ-.8+(r3-.5)*.25);
+ vec3 p=mix(dust,smoke,inc);
+ vec3 drift=mix(vec3(0,.05,-.5),vec3(0,.6,0),inc);
+ float fq=mix(.35,.8,inc), amp=mix(.25,.3,inc), h=a*life/6.;
+ for(int i=0;i<6;i++) p+=(curl(p*fq+vec3(0,-uTime*.07,uTime*.03))*amp+drift)*h;
+ vec3 rel=p-vec3(0,1.45,uCamZ);
+ rel.xy*=rot(-uRoll); rel.xz*=rot(-uLook.x); rel.yz*=rot(-uLook.y);
+ gl_Position=rel.z<.2?vec4(2,2,2,1):vec4(rel.x*uFocal*uRes.y/uRes.x,rel.y*uFocal,0.,rel.z);
+ float fade=smoothstep(0.,.12,a)*smoothstep(1.,.55,a);
+ gl_PointSize=clamp(uRes.y*.012*mix(1.,1.8,inc)/max(rel.z,.2),1.,28.)*(1.+uWarp*2.5);
+ vCol=mix(mix(uColA,uColB,r2),vec3(1.,.78,.5),inc*.7)*fade*mix(.55,.28,inc);
+}`;
+			const FS_PART =
+				COMMON +
+				`in vec3 vCol; out vec4 o;
+void main(){vec2 c=gl_PointCoord*2.-1.;float r=dot(c,c);if(r>1.)discard;o=vec4(vCol*exp(-r*4.),1);}`;
+
+			// Feedback Shader: 参拝者の操作の残像が空間に蓄積する
+			const FS_FB =
+				COMMON +
+				`
+uniform sampler2D uPrev,uScene; uniform vec2 uRes,uP,uPp,uPulsePos; uniform float uDown,uPulse; uniform vec3 uInk,uInk2;
+in vec2 vUv; out vec4 o;
+float seg(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.,1.);return length(pa-ba*h);}
+void main(){
+ vec2 asp=vec2(uRes.x/uRes.y,1.), c=vUv-.5;
+ vec2 flow=(vec2(noise(vec3(vUv*4.,uTime*.15)),noise(vec3(vUv*4.+7.3,uTime*.15)))-.5)*.006;
+ vec2 s=vUv+flow-c*.004+vec2(-c.y,c.x)*.002;
+ vec3 prev=max(texture(uPrev,s).rgb*.978-1.2/255.,0.);
+ vec2 p=vUv*asp,a=uP*asp,b=uPp*asp;
+ float spd=clamp(length(a-b)*30.,0.,1.);
+ float r=mix(.006,.018,uDown)+.012*spd;
+ float d=seg(p,a,b);
+ float br=exp(-d*d/(r*r))*(.2+.8*uDown)*spd*.5;
+ vec3 ink=mix(uInk,uInk2,.5+.5*sin(uTime*2.+p.x*9.))*br;
+ vec3 sc=texture(uScene,vUv).rgb;
+ vec3 ghost=sc*smoothstep(.6,1.2,dot(sc,vec3(.3,.59,.11)))*.03;
+ o=vec4(prev+(ink+ghost)*(1.-min(prev,vec3(1))*.8),1);
+}`;
+
+			// Dithering・ASCII: 神託がデコードされる
+			const FS_POST =
+				COMMON +
+				`
+uniform sampler2D uScene,uFb,uGlyph; uniform vec2 uRes,uPulsePos; uniform vec3 uInk2; uniform float uPulse,uWarp,uAscii,uDecode,uDither,uFlash,uGlyphN,uCell;
+in vec2 vUv; out vec4 o;
+float b2(vec2 a){a=floor(a);return fract(dot(a,vec2(.5,a.y*.75)));}
+float b4(vec2 a){return b2(.5*a)*.25+b2(a);}
+float b8(vec2 a){return b4(.5*a)*.25+b2(a);}
+vec2 warpUv(vec2 uv){
+ if(uWarp<=.001) return uv;
+ vec3 p=vec3(uv*3.,uTime*.3);
+ vec2 q=vec2(fbm(p),fbm(p+vec3(5.2,1.3,0)));
+ vec2 r=vec2(fbm(p+vec3(4.*q+vec2(1.7,9.2),.15*uTime)),fbm(p+vec3(4.*q+vec2(8.3,2.8),.12*uTime)));
+ vec2 c=uv-.5;
+ return .5+c*(1.-uWarp*.4*length(c))+(r-.5)*uWarp*.22;
+}
+vec3 img(vec2 uv){
+ vec2 dir=uv-.5; float ca=.002+uWarp*.015;
+ vec3 s=vec3(texture(uScene,uv+dir*ca).r,texture(uScene,uv).g,texture(uScene,uv-dir*ca).b);
+ return s+texture(uFb,uv).rgb;
+}
+void main(){
+ vec3 col=img(warpUv(vUv));
+ if(uAscii>.001){
+  vec2 cell=floor(gl_FragCoord.xy/uCell), f=fract(gl_FragCoord.xy/uCell);
+  vec3 cc=img(warpUv((cell+.5)*uCell/uRes));
+  float l=clamp(dot(cc,vec3(.3,.59,.11))*1.4,0.,1.);
+  float idx=floor(l*(uGlyphN-1.)+.5);
+  bool enc=h21(cell*1.7+3.1)>uDecode;
+  if(enc) idx=floor(h21(cell+floor(uTime*14.)*.137)*uGlyphN);
+  float g=texture(uGlyph,vec2((idx+f.x)/uGlyphN,1.-f.y)).r;
+  vec3 tint=enc?vec3(.3,1.,.7)*.7:max(cc*1.6,vec3(.05,.08,.06));
+  col=mix(col,g*tint,uAscii);
+ }
+ if(uDither>.001){
+  float th=b8(gl_FragCoord.xy/max(1.,floor(uCell*.3)))-.5;
+  col=mix(col,floor(col*3.+th+.5)/3.,uDither);
+ }
+ vec2 v=vUv-.5; col*=1.-dot(v,v)*.9;
+ col*=.95+.05*sin(gl_FragCoord.y*1.3+uTime*8.);
+ vec2 pa=vec2(uRes.x/uRes.y,1.);
+ col+=uInk2*exp(-pow((length((vUv-uPulsePos)*pa)-uPulse*.9)*30.,2.))*(1.-uPulse)*1.5;
+ col+=uFlash;
+ col=col/(1.+col*.2);
+ o=vec4(col,1);
+}`;
+
+			// ───────── WebGL2 plumbing ─────────
+			const canvas = $("gl");
+			const gl = canvas.getContext("webgl2", {
+				antialias: false,
+				alpha: false,
+				powerPreference: "high-performance",
+			});
+			let P,
+				tri,
+				partVao,
+				glyph,
+				glyphN = 1,
+				scene,
+				fbA,
+				fbB,
+				W = 1,
+				H = 1,
+				dpr = 1;
+			let q = innerWidth < 700 ? 0.4 : 0.55,
+				steps = innerWidth < 700 ? 80 : 110;
+			const PARTS = innerWidth < 700 ? 2500 : 5000;
+
+			function program(vs, fs) {
+				const p = gl.createProgram();
+				for (const [type, src] of [
+					[gl.VERTEX_SHADER, vs],
+					[gl.FRAGMENT_SHADER, fs],
+				]) {
+					const s = gl.createShader(type);
+					gl.shaderSource(s, src);
+					gl.compileShader(s);
+					if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+					gl.attachShader(p, s);
+				}
+				gl.bindAttribLocation(p, 0, "aPos");
+				gl.bindAttribLocation(p, 0, "aId");
+				gl.linkProgram(p);
+				if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+				const u = {};
+				for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+					const info = gl.getActiveUniform(p, i);
+					u[info.name] = { loc: gl.getUniformLocation(p, info.name), type: info.type };
+				}
+				return { p, u };
+			}
+			function use(pr, vals) {
+				gl.useProgram(pr.p);
+				let unit = 0;
+				for (const k in pr.u) {
+					const { loc, type } = pr.u[k],
+						v = vals[k];
+					if (v === undefined) continue;
+					if (type === gl.FLOAT) gl.uniform1f(loc, v);
+					else if (type === gl.FLOAT_VEC2) gl.uniform2fv(loc, v);
+					else if (type === gl.FLOAT_VEC3) gl.uniform3fv(loc, v);
+					else if (type === gl.FLOAT_VEC4) gl.uniform4fv(loc, v);
+					else if (type === gl.SAMPLER_2D) {
+						gl.activeTexture(gl.TEXTURE0 + unit);
+						gl.bindTexture(gl.TEXTURE_2D, v);
+						gl.uniform1i(loc, unit++);
+					}
+				}
+			}
+			function texture(w, h, src) {
+				const t = gl.createTexture();
+				gl.bindTexture(gl.TEXTURE_2D, t);
+				if (src) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+				else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+				for (const [k, v] of [
+					[gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+					[gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+					[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+					[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+				])
+					gl.texParameteri(gl.TEXTURE_2D, k, v);
+				return t;
+			}
+			function target(w, h) {
+				w = Math.max(1, Math.floor(w));
+				h = Math.max(1, Math.floor(h));
+				const tex = texture(w, h),
+					fb = gl.createFramebuffer();
+				gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+				gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+				gl.clearColor(0, 0, 0, 1);
+				gl.clear(gl.COLOR_BUFFER_BIT);
+				return { tex, fb, w, h };
+			}
+			function free(t) {
+				if (t) {
+					gl.deleteTexture(t.tex);
+					gl.deleteFramebuffer(t.fb);
+				}
+			}
+			function resize() {
+				dpr = Math.min(devicePixelRatio || 1, 2);
+				W = canvas.width = Math.floor(innerWidth * dpr);
+				H = canvas.height = Math.floor(innerHeight * dpr);
+				if (!P) return;
+				free(scene);
+				free(fbA);
+				free(fbB);
+				scene = target(W * q, H * q);
+				fbA = target(W / 2, H / 2);
+				fbB = target(W / 2, H / 2);
+			}
+			function buildGlyphs() {
+				const chars = [..." .・:ー+=*≡卜工二三口王田回目申亜神祈電鳥居龍鬱▓█"],
+					S = 32;
+				const c = document.createElement("canvas");
+				c.width = S;
+				c.height = S;
+				const x = c.getContext("2d", { willReadFrequently: true });
+				const font = `bold ${S * 0.82}px "Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif`;
+				const density = (ch) => {
+					x.clearRect(0, 0, S, S);
+					x.font = font;
+					x.textAlign = "center";
+					x.textBaseline = "middle";
+					x.fillStyle = "#fff";
+					x.fillText(ch, S / 2, S / 2 + 1);
+					let s = 0;
+					const d = x.getImageData(0, 0, S, S).data;
+					for (let i = 3; i < d.length; i += 4) s += d[i];
+					return s;
+				};
+				const sorted = chars
+					.map((ch) => [ch, density(ch)])
+					.sort((a, b) => a[1] - b[1])
+					.map((e) => e[0]);
+				const atlas = document.createElement("canvas");
+				atlas.width = S * sorted.length;
+				atlas.height = S;
+				const a = atlas.getContext("2d");
+				a.fillStyle = "#000";
+				a.fillRect(0, 0, atlas.width, S);
+				a.font = font;
+				a.textAlign = "center";
+				a.textBaseline = "middle";
+				a.fillStyle = "#fff";
+				sorted.forEach((ch, i) => a.fillText(ch, i * S + S / 2, S / 2 + 1));
+				glyphN = sorted.length;
+				glyph = texture(0, 0, atlas);
+			}
+			function initGL() {
+				P = {
+					scene: program(VS_QUAD, FS_SCENE),
+					part: program(VS_PART, FS_PART),
+					fb: program(VS_QUAD, FS_FB),
+					post: program(VS_QUAD, FS_POST),
+				};
+				tri = gl.createVertexArray();
+				gl.bindVertexArray(tri);
+				gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+				gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+				gl.enableVertexAttribArray(0);
+				gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+				partVao = gl.createVertexArray();
+				gl.bindVertexArray(partVao);
+				gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+				gl.bufferData(
+					gl.ARRAY_BUFFER,
+					Float32Array.from({ length: PARTS }, (_, i) => i),
+					gl.STATIC_DRAW,
+				);
+				gl.enableVertexAttribArray(0);
+				gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
+				buildGlyphs();
+				resize();
+			}
+
+			// ───────── state ─────────
+			const S = { shrine: 0, warp: 0, ascii: 1, decode: 0, dither: 0, flash: 0, roll: 0 };
+			const ptr = { x: 0.5, y: 0.5, px: 0.5, py: 0.5, down: 0 };
+			let stage = "boot",
+				st = 0,
+				time = 0,
+				camZ = 0,
+				speed = 2,
+				pulse = 1,
+				pulsePos = [0.5, 0.5],
+				look = [0, 0],
+				ready = false;
+			const smooth = (a, b, k) => a + (b - a) * k;
+			const ease = (k) => ((k = Math.min(Math.max(k, 0), 1)), k * k * (3 - 2 * k));
+
+			function update(dt) {
+				st += dt;
+				time += dt;
+				const k = (d) => 1 - Math.exp(-dt * d);
+				if (stage === "boot") {
+					S.ascii = 1;
+					S.decode = ease(st / 3.5) * 0.9;
+				}
+				if (stage === "approach") {
+					S.ascii = Math.max(0, 1 - st / 1.8);
+					S.decode = 1;
+					S.dither = smooth(S.dither, 0, k(3));
+					S.shrine = Math.max(0, S.shrine - dt * 0.7);
+					speed = smooth(speed, 2, k(2));
+				}
+				if (stage === "warp") {
+					const w = Math.min(st / 3.2, 1),
+						s = Math.sin(Math.PI * w) ** 2;
+					S.warp = s * (reduce ? 0.25 : 1);
+					speed = 2 + s * (reduce ? 10 : 85);
+					S.roll = reduce ? 0 : ease(w) * Math.PI * 2;
+					S.flash = Math.exp(-(((w - 0.5) * 11) ** 2)) * (reduce ? 0.1 : 0.7);
+					S.shrine = ease((w - 0.45) / 0.55);
+					if (w >= 1) {
+						S.warp = 0;
+						S.roll = 0;
+						S.flash = 0;
+						go("shrine");
+					}
+				}
+				if (stage === "shrine") {
+					speed = smooth(speed, 0.25, k(3));
+					S.shrine = 1;
+					S.dither = smooth(S.dither, 0, k(3));
+					S.ascii = smooth(S.ascii, 0, k(3));
+				}
+				if (stage === "oracle") {
+					speed = smooth(speed, 0.1, k(3));
+					S.ascii = st < 0.5 ? Math.max(S.ascii, st / 0.5) : Math.max(0.3, 1 - (st - 0.5) * 0.35);
+					S.decode = ease((st - 0.4) / 2.2);
+					S.dither = Math.min(0.55, st * 0.4);
+				}
+				camZ += speed * dt;
+				pulse = Math.min(1, pulse + dt * 0.9);
+				look = [
+					smooth(look[0], (ptr.x - 0.5) * 0.3, k(2)),
+					smooth(look[1], (ptr.y - 0.5) * 0.18, k(2)),
+				];
+			}
+
+			let frames = 0,
+				acc = 0,
+				fps = 0;
+			function render() {
+				const deityZ = camZ + 7.5 + 90 * (1 - S.shrine) ** 2,
+					focal = 1.6 - S.warp * 0.9;
+				const U = {
+					uTime: time,
+					uCamZ: camZ,
+					uWarp: S.warp,
+					uShrine: S.shrine,
+					uDeityZ: deityZ,
+					uLook: look,
+					uRoll: S.roll,
+					uFocal: focal,
+					uSeed: god.seed,
+					uMorph: god.morph,
+					uColA: god.colA,
+					uColB: god.colB,
+					uColC: god.colC,
+					uTwist: god.twist,
+					uSteps: steps,
+				};
+				gl.disable(gl.BLEND);
+				gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fb);
+				gl.viewport(0, 0, scene.w, scene.h);
+				use(P.scene, { ...U, uRes: [scene.w, scene.h] });
+				gl.bindVertexArray(tri);
+				gl.drawArrays(gl.TRIANGLES, 0, 3);
+				gl.enable(gl.BLEND);
+				gl.blendFunc(gl.ONE, gl.ONE);
+				use(P.part, { ...U, uRes: [scene.w, scene.h] });
+				gl.bindVertexArray(partVao);
+				gl.drawArrays(gl.POINTS, 0, PARTS);
+				gl.disable(gl.BLEND);
+				gl.bindFramebuffer(gl.FRAMEBUFFER, fbB.fb);
+				gl.viewport(0, 0, fbB.w, fbB.h);
+				use(P.fb, {
+					uTime: time,
+					uPrev: fbA.tex,
+					uScene: scene.tex,
+					uRes: [W, H],
+					uP: [ptr.x, ptr.y],
+					uPp: [ptr.px, ptr.py],
+					uDown: ptr.down,
+					uPulse: pulse,
+					uPulsePos: pulsePos,
+					uInk: god.colA,
+					uInk2: god.colB,
+				});
+				gl.bindVertexArray(tri);
+				gl.drawArrays(gl.TRIANGLES, 0, 3);
+				[fbA, fbB] = [fbB, fbA];
+				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+				gl.viewport(0, 0, W, H);
+				use(P.post, {
+					uTime: time,
+					uScene: scene.tex,
+					uFb: fbA.tex,
+					uGlyph: glyph,
+					uRes: [W, H],
+					uWarp: S.warp,
+					uAscii: S.ascii,
+					uDecode: S.decode,
+					uDither: S.dither,
+					uFlash: S.flash,
+					uGlyphN: glyphN,
+					uPulse: pulse,
+					uPulsePos: pulsePos,
+					uInk2: god.colB,
+					uCell: Math.round(10 * dpr),
+				});
+				gl.drawArrays(gl.TRIANGLES, 0, 3);
+			}
+			let last = performance.now();
+			function frame(now) {
+				const dt = Math.min((now - last) / 1000, 0.05);
+				last = now;
+				update(dt);
+				if (ready) {
+					render();
+					// ponytail: coarse adaptive quality, only ever steps down
+					frames++;
+					acc += dt;
+					if (acc > 1.5) {
+						fps = Math.round(frames / acc);
+						if (fps < 40 && q > 0.3) {
+							q *= 0.8;
+							steps = Math.max(60, steps - 15);
+							resize();
+						}
+						frames = 0;
+						acc = 0;
+					}
+					$("hud").textContent =
+						`第${deityNo.toLocaleString("ja-JP")}柱 · SEED 0x${seedHex} · ${fps || "--"}fps`;
+				}
+				ptr.px = ptr.x;
+				ptr.py = ptr.y;
+				requestAnimationFrame(frame);
+			}
+
+			// ───────── UI ─────────
+			const seedHex = cyrb53(T.id).toString(16).padStart(14, "0");
+			const NOISE = "01アイウエオカキクケコサシスセソ神祈電鳥居░▒▓█<>/#*";
+			function decode(el, text, dur = 1400) {
+				el.setAttribute("aria-label", text);
+				if (reduce) {
+					el.textContent = text;
+					return Promise.resolve();
+				}
+				const chars = [...text],
+					t0 = performance.now();
+				return new Promise((res) => {
+					const step = (now) => {
+						const k = Math.min(1, (now - t0) / dur),
+							n = k * chars.length;
+						el.textContent = chars
+							.map((c, i) =>
+								c === "\n" || c === " " || c === "　" || i < n
+									? c
+									: NOISE[(Math.random() * NOISE.length) | 0],
+							)
+							.join("");
+						k < 1 ? requestAnimationFrame(step) : res();
+					};
+					requestAnimationFrame(step);
+				});
+			}
+			function show(id) {
+				for (const s of ["boot", "approach", "shrine", "oracle"]) $(s).hidden = s !== id;
+			}
+			function go(next) {
+				stage = next;
+				st = 0;
+				if (next === "approach") {
+					show("approach");
+					decode($("recipient"), T.recipient, 900);
+				}
+				if (next === "warp") show(null);
+				if (next === "shrine") {
+					show("shrine");
+					decode($("deityNo"), `八百万ノ神 ── 第${kanjiNum(deityNo)}柱`, 1000);
+					decode($("deityName"), god.title, 1200);
+					decode($("deityKana"), god.kana, 1400);
+					$("benefits").replaceChildren(
+						...god.benefits.map((b) =>
+							Object.assign(document.createElement("li"), { textContent: b }),
+						),
+					);
+					decode($("message"), T.message || "あけましておめでとうございます。", 2400);
+				}
+				if (next === "oracle") {
+					show("oracle");
+					pulse = 0;
+					pulsePos = [0.5, 0.5];
+					setTimeout(() => decode($("fortune"), fortune, 1600), 600);
+					$("fortuneList").replaceChildren(
+						...fortuneLines.flatMap(([k, v]) => {
+							const dt = document.createElement("dt"),
+								dd = document.createElement("dd");
+							dt.textContent = k;
+							decode(dd, v, 1800 + Math.random() * 1200);
+							return [dt, dd];
+						}),
+					);
+					drawOmamori($("omamori"));
+					if (T.lot) {
+						$("lot").hidden = false;
+						$("lot").classList.toggle("win", !!T.lot.win);
+						setTimeout(() => decode($("lotState"), T.lot.win ? "当 選" : "は ず れ", 1500), 2200);
+						$("lotName").textContent = T.lot.win
+							? `「${T.lot.name}」── 御神籤に福が宿りました。`
+							: `「${T.lot.name}」── されど、縁は巡る。`;
+						const url = T.lot.win && T.lot.url && /^https?:\/\//.test(T.lot.url) ? T.lot.url : null;
+						$("giftLink").hidden = !url;
+						if (url) $("giftLink").href = url;
+					}
+				}
+			}
+			function drawOmamori(cv) {
+				const RM = mulberry32(cyrb53(T.id + ":omamori")),
+					w = 200,
+					h = 300;
+				cv.width = w * 2;
+				cv.height = h * 2;
+				const c = cv.getContext("2d");
+				c.scale(2, 2);
+				const hh = Math.floor(RM() * 360),
+					body = `hsl(${hh} 70% 30%)`,
+					light = `hsl(${hh} 90% 72% / .35)`,
+					gold = "#e8c46a";
+				const name = god.benefits[0] + "守";
+				cv.setAttribute("aria-label", `御守「${name}」`);
+				c.save();
+				c.beginPath();
+				c.moveTo(30, 62);
+				c.lineTo(62, 30);
+				c.lineTo(138, 30);
+				c.lineTo(170, 62);
+				c.lineTo(170, 280);
+				c.quadraticCurveTo(170, 292, 158, 292);
+				c.lineTo(42, 292);
+				c.quadraticCurveTo(30, 292, 30, 280);
+				c.closePath();
+				c.fillStyle = body;
+				c.fill();
+				c.clip();
+				c.strokeStyle = light;
+				c.fillStyle = light;
+				c.lineWidth = 1.2;
+				const pat = Math.floor(RM() * 4);
+				if (pat === 0)
+					for (let y = 20; y < 320; y += 12)
+						for (let x = (y / 12) % 2 ? 0 : 12; x < 220; x += 24)
+							for (let r = 4; r <= 12; r += 4) {
+								c.beginPath();
+								c.arc(x, y, r, Math.PI, 0);
+								c.stroke();
+							}
+				if (pat === 1)
+					for (let i = -300; i < 300; i += 14) {
+						c.beginPath();
+						c.moveTo(i, 0);
+						c.lineTo(i + 300, 300);
+						c.moveTo(i + 300, 0);
+						c.lineTo(i, 300);
+						c.moveTo(i + 150, 0);
+						c.lineTo(i + 150, 300);
+						c.stroke();
+					}
+				if (pat === 2) {
+					const b = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+					for (let y = 0; y < 300; y += 5)
+						for (let x = 0; x < 200; x += 5) {
+							const v = 0.5 + 0.5 * Math.sin(x * 0.05 + RM() * 0.3) * Math.cos(y * 0.04);
+							if (b[((y / 5) % 4) * 4 + ((x / 5) % 4)] / 16 < v * 0.6) c.fillRect(x, y, 3, 3);
+						}
+				}
+				if (pat === 3)
+					for (let i = 0; i < 40; i++) {
+						let x = Math.floor(RM() * 20) * 10,
+							y = Math.floor(RM() * 30) * 10;
+						c.beginPath();
+						c.moveTo(x, y);
+						for (let j = 0; j < 5; j++) {
+							RM() < 0.5 ? (x += (RM() < 0.5 ? -1 : 1) * 20) : (y += (RM() < 0.5 ? -1 : 1) * 20);
+							c.lineTo(x, y);
+						}
+						c.stroke();
+						c.beginPath();
+						c.arc(x, y, 2.5, 0, 7);
+						c.fill();
+					}
+				c.restore();
+				c.strokeStyle = gold;
+				c.lineWidth = 3;
+				c.stroke();
+				c.beginPath();
+				c.moveTo(85, 30);
+				c.bezierCurveTo(70, -5, 130, -5, 115, 30);
+				c.stroke();
+				c.beginPath();
+				c.arc(100, 34, 6, 0, 7);
+				c.fillStyle = gold;
+				c.fill();
+				c.fillStyle = "#f6efe2";
+				c.fillRect(74, 72, 52, 186);
+				const chars = [...name],
+					fs = Math.min(26, 176 / chars.length);
+				c.fillStyle = "#1a0f0f";
+				c.font = `600 ${fs}px "Yu Mincho","Hiragino Mincho ProN",serif`;
+				c.textAlign = "center";
+				c.textBaseline = "middle";
+				chars.forEach((ch, i) =>
+					c.fillText(ch, 100, 80 + fs * (i + 0.5) + (176 - fs * chars.length) / 2),
+				);
+				c.fillStyle = "#c3122b";
+				c.fillRect(84, 266, 32, 18);
+				c.fillStyle = "#fff";
+				c.font = "600 9px sans-serif";
+				c.fillText("電脳神社", 100, 275);
+			}
+
+			// pointer: 祈りの軌跡 & 柏手
+			addEventListener("pointermove", (e) => {
+				ptr.x = e.clientX / innerWidth;
+				ptr.y = 1 - e.clientY / innerHeight;
+			});
+			canvas.addEventListener("pointerdown", (e) => {
+				ptr.down = 1;
+				ptr.x = ptr.px = e.clientX / innerWidth;
+				ptr.y = ptr.py = 1 - e.clientY / innerHeight;
+				pulse = 0;
+				pulsePos = [ptr.x, ptr.y];
+				S.flash = stage === "warp" ? S.flash : 0.04;
+				setTimeout(() => stage !== "warp" && (S.flash = 0), 80);
+			});
+			addEventListener("pointerup", () => (ptr.down = 0));
+			addEventListener("pointercancel", () => (ptr.down = 0));
+			addEventListener("resize", resize);
+			$("btnEnter").onclick = () => go("warp");
+			$("btnOracle").onclick = () => go("oracle");
+			$("btnReplay").onclick = () => go("approach");
+
+			// ───────── boot: 祈りをレンダリングしています... ─────────
+			(async () => {
+				const log = $("log"),
+					sleep = (ms) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
+				let dots = 0;
+				const dotTimer = setInterval(
+					() => ($("dots").textContent = ".".repeat((dots = (dots + 1) % 4))),
+					300,
+				);
+				const line = async (s, ms = 260) => {
+					log.textContent += s + "\n";
+					await sleep(ms);
+				};
+				const bar = (p) => ($("bar").style.width = p + "%");
+				resize();
+				await line("> 電脳神社 接続中 ............ OK");
+				bar(12);
+				await line(`> 御札ID   ${T.id}`);
+				bar(22);
+				await line(`> SEED     0x${seedHex}`);
+				bar(34);
+				await line(
+					`> 八百万ノ神 索引 ............ 第${deityNo.toLocaleString("ja-JP")}柱 / ${YAOYOROZU.toLocaleString("ja-JP")}`,
+					360,
+				);
+				bar(48);
+				log.textContent += "> 鳥居SDF・御神体 コンパイル ...";
+				await sleep(60);
+				try {
+					if (!gl) throw new Error("WebGL2 非対応");
+					initGL();
+					ready = true;
+					log.textContent += " OK\n";
+				} catch (err) {
+					console.error(err);
+					log.textContent += " 失敗（" + err.message + "）\n> 結界モードで続行します\n";
+					canvas.style.background = "radial-gradient(circle at 50% 30%,#3a0d24,#05030a 70%)";
+				}
+				bar(70);
+				await line("> 曲率ノイズ 線香 点火 ........ OK");
+				bar(82);
+				await line("> 神託デコーダ 起動 .......... OK", 500);
+				bar(100);
+				await sleep(600);
+				clearInterval(dotTimer);
+				go("approach");
+			})();
+			requestAnimationFrame(frame);
+		</script>
+	</body>
+</html>
