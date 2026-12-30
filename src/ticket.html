@@ -235,6 +235,23 @@
 				align-items: center;
 				margin-top: 16px;
 			}
+			#explore {
+				width: min(420px, 100%);
+				padding: 14px 18px;
+			}
+			.pad {
+				display: flex;
+				gap: 8px;
+			}
+			.pad button {
+				flex: 1;
+				padding: 12px 0;
+				letter-spacing: 0;
+				font-size: 18px;
+				touch-action: none;
+				user-select: none;
+				-webkit-user-select: none;
+			}
 			#hud {
 				position: fixed;
 				left: 12px;
@@ -279,6 +296,17 @@
 				<div class="message" id="message"></div>
 				<button id="btnOracle">神託を受ける</button>
 			</section>
+			<section id="explore" class="panel" hidden>
+				<p class="kicker">社殿探索</p>
+				<p class="sub">ドラッグで見回す ／ WASD・矢印キー または下のボタンで移動</p>
+				<div class="pad" aria-label="移動">
+					<button data-k="left" aria-label="左を向く">◀</button
+					><button data-k="fwd" aria-label="進む">▲</button
+					><button data-k="back" aria-label="下がる">▼</button
+					><button data-k="right" aria-label="右を向く">▶</button>
+				</div>
+				<div class="row"><button class="ghost" id="btnBack">神託に戻る</button></div>
+			</section>
 			<section id="oracle" class="panel" hidden>
 				<div class="oracle">
 					<div>
@@ -296,7 +324,7 @@
 						>ギフト券を受け取る</a
 					>
 				</div>
-				<div class="row"><button class="ghost" id="btnReplay">もう一度参拝する</button></div>
+				<div class="row"><button class="ghost" id="btnExplore">社殿を探索する</button></div>
 			</section>
 		</div>
 		<script>
@@ -490,7 +518,7 @@ uniform float uTime;
 			const FS_SCENE =
 				COMMON +
 				`
-uniform vec2 uRes,uLook; uniform float uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild;
+uniform vec2 uRes,uLook; uniform float uCamX,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
 uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC;
 in vec2 vUv; out vec4 o;
 float gGlow;
@@ -585,7 +613,7 @@ vec2 map(vec3 p){
  float g=step(.86,hid)*step(.55,fract(uTime*.5+hid*7.));
  q.x+=g*.25*sign(sin(q.y*14.+uTime*25.));
  vec2 t=torii(q/sc); t.x*=sc;
- t.x=max(t.x,max(p.z-uDeityZ-1.-(1.-uShrine)*300.,uCamZ+2.8*uShrine-p.z)); // 回廊は御神体の手前で終わり、参拝中は目の前の鳥居を退ける
+ t.x=max(t.x,max(p.z-uDeityZ-1.-(1.-uShrine)*300.,uExplore>.5?-1e9:uCamZ+2.8*uShrine-p.z)); // 回廊は御神体の手前で終わり、参拝中は目の前の鳥居を退ける（探索中は全部出す）
  if(t.x<r.x) r=t;
  // 天に逆さに浮かぶ鳥居
  vec3 s=p; s.y=11.5-s.y; s.z+=2.;
@@ -619,7 +647,7 @@ vec3 sky(vec3 rd){
 }
 void main(){
  vec2 uv=(gl_FragCoord.xy*2.-uRes)/uRes.y;
- vec3 ro=vec3(0,1.45,uCamZ);
+ vec3 ro=vec3(uCamX,1.45,uCamZ);
  vec3 rd=normalize(vec3(uv,uFocal));
  if(uWarp>.001){ // Domain Warping: 鳥居をくぐる瞬間の空間転移
   vec3 wp=vec3(uv*1.5,uTime*.6);
@@ -682,7 +710,7 @@ void main(){
 				COMMON +
 				`
 in float aId;
-uniform vec2 uRes,uLook; uniform float uCamZ,uShrine,uDeityZ,uWarp,uRoll,uFocal; uniform vec3 uColA,uColB;
+uniform vec2 uRes,uLook; uniform float uCamX,uCamZ,uShrine,uDeityZ,uWarp,uRoll,uFocal; uniform vec3 uColA,uColB;
 out vec3 vCol;
 vec3 pot(vec3 p){return vec3(noise(p),noise(p+vec3(31.4,17.1,5.9)),noise(p+vec3(-7.3,43.7,19.2)));}
 vec3 curl(vec3 p){const float e=.08;
@@ -693,13 +721,13 @@ void main(){
  float ph=h11(aId*.731), a=fract(uTime/life+ph), cyc=floor(uTime/life+ph);
  float r1=h11(aId*1.13+cyc*7.1),r2=h11(aId*2.71+cyc*3.3),r3=h11(aId*.37+cyc*5.7),r4=h11(aId*4.1+cyc*1.9);
  float inc=step(r4,uShrine*.85);
- vec3 dust=vec3((r1-.5)*10.,r2*4.5,uCamZ+1.+r3*30.);
+ vec3 dust=vec3(uCamX+(r1-.5)*10.,r2*4.5,uCamZ+1.+r3*30.);
  vec3 smoke=vec3(sign(r4-.425)*1.9+(r1-.5)*.25,.35,uDeityZ-.8+(r3-.5)*.25);
  vec3 p=mix(dust,smoke,inc);
  vec3 drift=mix(vec3(0,.05,-.5),vec3(0,.6,0),inc);
  float fq=mix(.35,.8,inc), amp=mix(.25,.3,inc), h=a*life/6.;
  for(int i=0;i<6;i++) p+=(curl(p*fq+vec3(0,-uTime*.07,uTime*.03))*amp+drift)*h;
- vec3 rel=p-vec3(0,1.45,uCamZ);
+ vec3 rel=p-vec3(uCamX,1.45,uCamZ);
  rel.xy*=rot(-uRoll); rel.xz*=rot(-uLook.x); rel.yz*=rot(-uLook.y);
  gl_Position=rel.z<.2?vec4(2,2,2,1):vec4(rel.x*uFocal*uRes.y/uRes.x,rel.y*uFocal,0.,rel.z);
  float fade=smoothstep(0.,.12,a)*smoothstep(1.,.55,a);
@@ -964,6 +992,11 @@ void main(){
 				pulse = 1,
 				pulsePos = [0.5, 0.5],
 				look = [0, 0],
+				camX = 0,
+				anchorZ = 7.5,
+				explore = 0,
+				yaw = 0,
+				pitch = 0,
 				ready = false;
 			const smooth = (a, b, k) => a + (b - a) * k;
 			const ease = (k) => ((k = Math.min(Math.max(k, 0), 1)), k * k * (3 - 2 * k));
@@ -1014,23 +1047,46 @@ void main(){
 				if (stage === "shrine" || stage === "oracle") {
 					S.build = Math.min(1, S.build + dt / (reduce ? 0.5 : 4));
 				}
-				camZ += speed * dt;
 				pulse = Math.min(1, pulse + dt * 0.9);
-				look = [
-					smooth(look[0], (ptr.x - 0.5) * 0.3, k(2)),
-					smooth(look[1], (ptr.y - 0.5) * 0.18, k(2)),
-				];
+				if (stage === "explore") {
+					S.build = 1;
+					S.ascii = smooth(S.ascii, 0, k(4));
+					S.dither = smooth(S.dither, 0, k(4));
+					explore = 1;
+					const turn = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
+					const mv = (keys.has("fwd") ? 1 : 0) - (keys.has("back") ? 1 : 0);
+					const strafe = (keys.has("sright") ? 1 : 0) - (keys.has("sleft") ? 1 : 0);
+					yaw -= turn * dt * 1.6;
+					const fx = -Math.sin(yaw),
+						fz = Math.cos(yaw),
+						v = dt * 3.2;
+					const nx = camX + (fx * mv + fz * strafe) * v,
+						nz = camZ + (fz * mv - fx * strafe) * v;
+					if (!blocked(nx, camZ)) camX = nx;
+					if (!blocked(camX, nz)) camZ = nz;
+					look = [yaw, pitch];
+				} else {
+					explore = 0;
+					camZ += speed * dt;
+					anchorZ = camZ + 7.5;
+					look = [
+						smooth(look[0], (ptr.x - 0.5) * 0.3, k(2)),
+						smooth(look[1], (ptr.y - 0.5) * 0.18, k(2)),
+					];
+				}
 			}
 
 			let frames = 0,
 				acc = 0,
 				fps = 0;
 			function render() {
-				const deityZ = camZ + 7.5 + 90 * (1 - S.shrine) ** 2,
+				const deityZ = anchorZ + 90 * (1 - S.shrine) ** 2,
 					focal = 1.6 - S.warp * 0.9;
 				const U = {
 					uTime: time,
 					uCamZ: camZ,
+					uCamX: camX,
+					uExplore: explore,
 					uWarp: S.warp,
 					uShrine: S.shrine,
 					uBuild: S.build,
@@ -1065,7 +1121,7 @@ void main(){
 					uPrev: fbA.tex,
 					uScene: scene.tex,
 					uRes: [W, H],
-					uP: [ptr.x, ptr.y],
+					uP: explore ? [ptr.px, ptr.py] : [ptr.x, ptr.y],
 					uPp: [ptr.px, ptr.py],
 					uDown: ptr.down,
 					uPulse: pulse,
@@ -1153,16 +1209,21 @@ void main(){
 				});
 			}
 			function show(id) {
-				for (const s of ["boot", "approach", "shrine", "oracle"]) $(s).hidden = s !== id;
+				for (const s of ["boot", "approach", "shrine", "oracle", "explore"]) $(s).hidden = s !== id;
 			}
 			function go(next) {
 				stage = next;
 				st = 0;
+				if (next !== "warp") {
+					S.warp = 0;
+					S.roll = 0;
+				}
 				if (next === "approach") {
 					show("approach");
 					decode($("recipient"), T.recipient, 900);
 				}
 				if (next === "warp") show(null);
+				if (next === "explore") show("explore");
 				if (next === "shrine") {
 					show("shrine");
 					decode($("deityNo"), `八百万ノ神 ── 第${kanjiNum(deityNo)}柱`, 1000);
@@ -1307,6 +1368,60 @@ void main(){
 				c.fillText("電脳神社", 100, 275);
 			}
 
+			// 探索: 社殿・御神体・灯籠・鳥居の柱にぶつかる（ponytail: 箱と円の近似。SDFをCPUで評価するほどではない）
+			const keys = new Set();
+			function blocked(x, z) {
+				const hz = anchorZ + 3;
+				if (Math.abs(x) < 4.9 && z > hz - 1.9 && z < hz + 6.5) return true;
+				if (Math.hypot(x, z - anchorZ) < 1.7) return true;
+				if (Math.abs(Math.abs(x) - 5.6) < 0.8 && Math.abs(z - (hz - 1.2)) < 0.8) return true;
+				if (
+					z < anchorZ + 1.5 &&
+					Math.abs(Math.abs(x) - 1.5) < 0.4 &&
+					Math.abs(z - 4 * Math.round(z / 4)) < 0.4
+				)
+					return true;
+				return Math.abs(x) > 14 || z < anchorZ - 30 || z > anchorZ + 14;
+			}
+			const KEYMAP = {
+				KeyW: "fwd",
+				ArrowUp: "fwd",
+				KeyS: "back",
+				ArrowDown: "back",
+				ArrowLeft: "left",
+				ArrowRight: "right",
+				KeyA: "sleft",
+				KeyD: "sright",
+			};
+			addEventListener("keydown", (e) => {
+				if (stage === "explore" && KEYMAP[e.code]) {
+					keys.add(KEYMAP[e.code]);
+					e.preventDefault();
+				}
+			});
+			addEventListener("keyup", (e) => keys.delete(KEYMAP[e.code]));
+			addEventListener("blur", () => keys.clear());
+			for (const b of document.querySelectorAll(".pad button")) {
+				b.addEventListener("pointerdown", (e) => {
+					b.setPointerCapture(e.pointerId);
+					keys.add(b.dataset.k);
+				});
+				for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+					b.addEventListener(ev, () => keys.delete(b.dataset.k));
+			}
+			let drag = null;
+			canvas.addEventListener(
+				"pointerdown",
+				(e) => stage === "explore" && (drag = { x: e.clientX, y: e.clientY }),
+			);
+			addEventListener("pointermove", (e) => {
+				if (!drag) return;
+				yaw -= (e.clientX - drag.x) * 0.005;
+				pitch = Math.max(-0.9, Math.min(0.9, pitch + (e.clientY - drag.y) * 0.004));
+				drag = { x: e.clientX, y: e.clientY };
+			});
+			addEventListener("pointerup", () => (drag = null));
+
 			// pointer: 祈りの軌跡 & 柏手
 			addEventListener("pointermove", (e) => {
 				ptr.x = e.clientX / innerWidth;
@@ -1326,7 +1441,19 @@ void main(){
 			addEventListener("resize", resize);
 			$("btnEnter").onclick = () => go("warp");
 			$("btnOracle").onclick = () => go("oracle");
-			$("btnReplay").onclick = () => go("approach");
+			$("btnExplore").onclick = () => {
+				yaw = look[0];
+				pitch = look[1];
+				go("explore");
+			};
+			$("btnBack").onclick = () => {
+				keys.clear();
+				camX = 0;
+				camZ = anchorZ - 7.5;
+				S.flash = 0.35;
+				setTimeout(() => (S.flash = 0), 120);
+				go("oracle");
+			};
 
 			// ───────── boot: 祈りをレンダリングしています... ─────────
 			(async () => {
