@@ -125,6 +125,18 @@ it("lots, tickets and swapping a lot work end to end", async () => {
 	page = await exports.default.fetch(`${BASE}/ticket/${tid}`).then((r) => r.text());
 	expect(page).toContain('"url":"https://gift.example/abc"');
 
+	expect(page).toContain('"knots":{"count":0,"mine":null}');
+
+	// 神木に結ぶ: 1御札1本、2回目は増えない。他サイトからは結べない。
+	const knot = (id: string, origin = BASE) =>
+		exports.default.fetch(`${BASE}/ticket/${id}/knot`, { method: "POST", headers: { origin } });
+	expect((await knot(tid, "https://evil.example")).status).toBe(403);
+	expect(await (await knot(tid)).json()).toEqual({ count: 1, mine: 0, tied: true });
+	expect(await (await knot(tid)).json()).toEqual({ count: 1, mine: 0, tied: false });
+	expect((await knot("123")).status).toBe(404);
+	page = await exports.default.fetch(`${BASE}/ticket/${tid}`).then((r) => r.text());
+	expect(page).toContain('"knots":{"count":1,"mine":0}');
+
 	expect((await exports.default.fetch(`${BASE}/ticket/123`)).status).toBe(404);
 });
 

@@ -258,6 +258,25 @@
 				padding: 8px 16px;
 				font-size: 12px;
 			}
+			#toast {
+				position: fixed;
+				top: 18%;
+				left: 50%;
+				transform: translateX(-50%);
+				padding: 10px 18px;
+				border: 1px solid rgba(255, 255, 255, 0.18);
+				border-radius: 999px;
+				background: rgba(7, 4, 16, 0.6);
+				-webkit-backdrop-filter: blur(10px);
+				backdrop-filter: blur(10px);
+				font-size: 14px;
+				letter-spacing: 0.1em;
+				white-space: nowrap;
+				animation: in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+			}
+			#toast[hidden] {
+				display: none;
+			}
 			#reticle {
 				position: fixed;
 				left: 50%;
@@ -328,6 +347,7 @@
 				<button id="btnOracle">神託を受ける</button>
 			</section>
 			<div id="reticle" hidden></div>
+			<div id="toast" role="status" hidden></div>
 			<section id="explore" hidden>
 				<span id="exploreHint">ドラッグで見回す ／ 長押し・WASDで進む ／ タップ・Spaceで跳ぶ</span>
 				<button class="ghost" id="btnBack">神託に戻る</button>
@@ -543,7 +563,7 @@ uniform float uTime;
 			const FS_SCENE =
 				COMMON +
 				`
-uniform vec2 uRes,uLook; uniform vec4 uOrb[16]; uniform float uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
+uniform vec2 uRes,uLook; uniform vec4 uOrb[16]; uniform float uKnots,uMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
 uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC;
 in vec2 vUv; out vec4 o;
 float gGlow;
@@ -627,6 +647,36 @@ vec2 hall(vec3 p){
  r.x=max(r.x,p.y-hallCut());
  return r;
 }
+float sdCap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h)-r;}
+// 神木とみくじ掛け: 結ばれたおみくじの数(uKnots)だけ縄に紙が並ぶ。自分の一本(uMine)は光る
+vec2 shinboku(vec3 p){
+ vec3 q=p-vec3(-8.,0.,uDeityZ-2.6);
+ float bd=sdBox(q-vec3(0,3.6,-2.6),vec3(3.2,3.9,3.9));
+ if(bd>.5) return vec2(bd,0.);
+ vec2 r=vec2(1e9,0.);
+ #define UK(d,m) {float _d=(d); if(_d<r.x) r=vec2(_d,m);}
+ float a=atan(q.z,q.x);
+ UK(max((length(q.xz)-(.6-.07*q.y+.06*sin(a*5.+q.y*2.5)))*.7,q.y-4.4),13.);
+ UK(sdCap(q,vec3(0,3.1,0),vec3(1.7,4.7,.8),.14),13.);
+ UK(sdCap(q,vec3(0,3.4,0),vec3(-1.4,5.,-.6),.13),13.);
+ UK(sdCap(q,vec3(0,3.7,0),vec3(.4,5.1,-1.9),.12),13.);
+ UK((length((q-vec3(0,5.5,-.3))*vec3(1,1.5,1))/1.5-2.3+(noise(q*1.7+uTime*.15)-.5)*.7)*.6,4.);
+ UK(sdTorus(q-vec3(0,1.8,0),vec2(.6,.06)),12.);
+ UK(sdCylY(q-vec3(0,1.,-5.8),.07,1.),13.);
+ // 縄は4段、紙は1段36本
+ float ry=clamp(floor((q.y-1.)/.25+.5),0.,3.), yy=1.+ry*.25;
+ vec3 rq=q; rq.z=clamp(rq.z,-5.8,-.6);
+ float sag=.07*sin(3.1416*(rq.z+.6)/-5.2);
+ UK(length(vec3(rq.x,rq.y-yy+sag,q.z-rq.z))-.012,12.);
+ float ci=clamp(floor((-.8-q.z)/.14+.5),0.,35.), zc=-.8-ci*.14, kid=ry*36.+ci;
+ if(kid<uKnots){
+  float ks=.07*sin(3.1416*(zc+.6)/-5.2);
+  vec3 kq=q-vec3(0,yy-ks-.055,zc); kq.xz*=rot(h11(kid*7.3)-.5);
+  UK(sdBox(kq,vec3(.02,.05,.03)),abs(kid-uMine)<.5?15.:8.);
+ }
+ r.x=max(r.x,p.y-hallCut());
+ return r;
+}
 vec2 map(vec3 p){
  vec2 r=vec2(p.y,3.);
  const float sp=4.;
@@ -656,7 +706,7 @@ vec2 map(vec3 p){
    gGlow+=.0008/(.001+rr*rr);
    if(rr<r.x) r=vec2(rr,6.);
   }
-  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; }
+  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; hh=shinboku(p); if(hh.x<r.x) r=hh; }
  }
  return r;
 }
@@ -721,7 +771,9 @@ void main(){
   }
   else if(m<10.5) col=vec3(1.,.74,.3)*(.25+.9*dif)+vec3(1,.8,.4)*fre;
   else if(m<11.5) col=vec3(1.,.62,.28)*3.;
-  else col=vec3(.78,.66,.42)*(.3+.7*dif)*(.85+.15*sin(p.x*40.+p.y*25.));
+  else if(m<12.5) col=vec3(.78,.66,.42)*(.3+.7*dif)*(.85+.15*sin(p.x*40.+p.y*25.));
+  else if(m<13.5) col=vec3(.1,.06,.045)*(.3+.9*dif)+uColB*fre*.6;
+  else col=uColC*2.2+vec3(.6);
   if(p.z>uDeityZ+1.2){ float e=p.y-hallCut(); if(e>-.12&&uBuild<1.) col+=uColB*3.*smoothstep(-.12,0.,e); }
   if(uShrine>.01&&m<3.5){ vec3 lp=vec3(0,1.9,uDeityZ)-p; col+=uColC*uShrine*clamp(dot(nn,normalize(lp)),0.,1.)*3./(1.+dot(lp,lp)*.15); }
   col=mix(col,skyc,1.-exp(-t*.03));
@@ -1162,7 +1214,38 @@ void main(){
 					setTimeout(connect, 5000);
 				};
 			}
+			// 神木: 探索中にみくじ掛けへ近づくと自分のおみくじが結ばれる（1御札1本）
+			let knotCount = T.knots?.count ?? 0,
+				knotMine = T.knots?.mine ?? null,
+				tying = false;
+			function nearRack() {
+				const z = Math.max(-8.4, Math.min(-3.2, camZ - anchorZ));
+				return Math.hypot(camX + 8, camZ - anchorZ - z) < 1.6;
+			}
+			async function tieKnot() {
+				tying = true;
+				try {
+					const r = await fetch(`/ticket/${encodeURIComponent(T.id)}/knot`, { method: "POST" });
+					if (!r.ok) throw new Error(String(r.status));
+					const k = await r.json();
+					knotCount = k.count;
+					knotMine = k.mine;
+					S.flash = 0.25;
+					setTimeout(() => (S.flash = 0), 140);
+					toast(`おみくじを神木に結びました ── ${(k.mine + 1).toLocaleString("ja-JP")} 本目`);
+				} catch {
+					setTimeout(() => (tying = false), 5000); // 失敗したら少し待って再挑戦
+				}
+			}
+			function toast(text) {
+				const t = $("toast");
+				t.textContent = text;
+				t.hidden = false;
+				clearTimeout(toast.t);
+				toast.t = setTimeout(() => (t.hidden = true), 4000);
+			}
 			function presence(dt) {
+				if (stage === "explore" && knotMine === null && !tying && nearRack()) tieKnot();
 				const inShrine = stage === "shrine" || stage === "oracle" || stage === "explore";
 				if (inShrine && ws?.readyState === 1) {
 					const pos = (stage === "explore" ? [camX, jumpY, camZ - anchorZ] : spot)
@@ -1203,6 +1286,8 @@ void main(){
 					uCamX: camX,
 					uCamY: jumpY,
 					"uOrb[0]": orbBuf,
+					uKnots: knotCount,
+					uMine: knotMine ?? -1,
 					uExplore: explore,
 					uWarp: S.warp,
 					uShrine: S.shrine,
@@ -1500,6 +1585,8 @@ void main(){
 					Math.abs(z - 4 * Math.round(z / 4)) < 0.4
 				)
 					return true;
+				if (Math.hypot(x + 8, z - (anchorZ - 2.6)) < 0.9) return true;
+				if (Math.abs(x + 8) < 0.3 && z < anchorZ - 3.1 && z > anchorZ - 8.5) return true;
 				return Math.abs(x) > 14 || z < anchorZ - 30 || z > anchorZ + 14;
 			}
 			const KEYMAP = {

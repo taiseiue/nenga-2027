@@ -35,6 +35,10 @@ function db(): D1Database {
 		env.DB.prepare(
 			"CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, recipient TEXT NOT NULL, message TEXT NOT NULL, lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL)",
 		),
+		// 神木に結ばれたおみくじ。1御札1本、結んだ順は rowid。
+		env.DB.prepare(
+			"CREATE TABLE IF NOT EXISTS knots (ticket_id TEXT PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE)",
+		),
 	]);
 	return env.DB;
 }
@@ -154,6 +158,37 @@ async function admin(req: Request, path: Array<string>): Promise<Response> {
 	return html("Not found", 404);
 }
 
+// 全体の本数と、この御札の結び目が何本目か（未結びなら null）。
+// ponytail: rowid の比較で順位を数える。数万本までは問題ない。
+async function knots(id: string): Promise<{ count: number; mine: number | null }> {
+	const [all, mine] = await env.DB.batch<{ n: number }>([
+		env.DB.prepare("SELECT COUNT(*) AS n FROM knots"),
+		env.DB.prepare(
+			"SELECT (SELECT COUNT(*) FROM knots WHERE rowid < k.rowid) AS n FROM knots k WHERE ticket_id = ?",
+		).bind(id),
+	]);
+	return { count: all.results[0]?.n ?? 0, mine: mine.results[0]?.n ?? null };
+}
+
+async function tie(req: Request, id: string): Promise<Response> {
+	const origin = req.headers.get("origin");
+	if (origin !== new URL(req.url).origin) {
+		return new Response("Bad origin", { status: 403 });
+	}
+	db();
+	await schema;
+	const r = await env.DB.prepare(
+		"INSERT INTO knots (ticket_id) SELECT id FROM tickets WHERE id = ? ON CONFLICT DO NOTHING",
+	)
+		.bind(id)
+		.run();
+	const k = await knots(id);
+	if (k.mine === null) {
+		return Response.json({ error: "not found" }, { status: 404 });
+	}
+	return Response.json({ ...k, tied: r.meta.changes > 0 });
+}
+
 async function ticket(id: string): Promise<Response> {
 	const d = db();
 	await schema;
@@ -184,6 +219,7 @@ async function ticket(id: string): Promise<Response> {
 			t.lot_name === null
 				? null
 				: { name: t.lot_name, win: t.is_win === 1, url: t.is_win === 1 ? t.gift_url : null },
+		knots: await knots(t.id),
 	};
 	// Escape "<" so user text can't close the <script> tag.
 	const json = JSON.stringify(data).replaceAll("<", String.raw`\u003c`);
@@ -198,6 +234,15 @@ export default {
 		}
 		if (parts[0] === "ticket" && parts[1] && parts.length === 2 && req.method === "GET") {
 			return ticket(parts[1]);
+		}
+		if (
+			parts[0] === "ticket" &&
+			parts[1] &&
+			parts[2] === "knot" &&
+			parts.length === 3 &&
+			req.method === "POST"
+		) {
+			return tie(req, parts[1]);
 		}
 		if (parts[0] === "presence" && parts.length === 1) {
 			// 他サイトからの接続は断る（WebSocket は CORS の対象外）
