@@ -46,6 +46,10 @@ function db(): D1Database {
 		env.DB.prepare(
 			"CREATE TABLE IF NOT EXISTS emas (ticket_id TEXT PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE, body TEXT NOT NULL, at INTEGER NOT NULL)",
 		),
+		// 神々の星空: 参拝した人の神が星になる。位置(cell)はサーバーが乱数で決め、御札IDから辿れないようにする。
+		env.DB.prepare(
+			"CREATE TABLE IF NOT EXISTS stars (ticket_id TEXT PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE, cell INTEGER NOT NULL, hue INTEGER NOT NULL)",
+		),
 	]);
 	return env.DB;
 }
@@ -246,6 +250,49 @@ async function tie(req: Request, id: string): Promise<Response> {
 	return Response.json({ ...k, tied: r.meta.changes > 0 });
 }
 
+// 空を SKY_W×SKY_H の区画に分ける（クライアントの SKY_W/SKY_H と一致させる）
+export const SKY_W = 48;
+export const SKY_H = 16;
+// ponytail: 新しい順に最大 SKY_W*SKY_H 個だけ返す。区画数より多い星は重なって見えないので十分。
+async function sky(id: string): Promise<{ mine: number | null; list: Array<[number, number]> }> {
+	const [all, mine] = await env.DB.batch<{ cell: number; hue: number }>([
+		env.DB.prepare("SELECT cell, hue FROM stars ORDER BY rowid DESC LIMIT ?").bind(SKY_W * SKY_H),
+		env.DB.prepare("SELECT cell, hue FROM stars WHERE ticket_id = ?").bind(id),
+	]);
+	return {
+		mine: mine.results[0]?.cell ?? null,
+		list: all.results.map((r) => [r.cell, r.hue]),
+	};
+}
+
+async function star(req: Request, id: string): Promise<Response> {
+	if (!sameOrigin(req)) {
+		return new Response("Bad origin", { status: 403 });
+	}
+	let raw: unknown = null;
+	try {
+		raw = await req.json();
+	} catch {
+		// 下で 400
+	}
+	const hue = typeof raw === "object" && raw !== null && "hue" in raw ? raw.hue : null;
+	if (typeof hue !== "number" || !Number.isInteger(hue) || hue < 0 || hue > 255) {
+		return Response.json({ error: "bad hue" }, { status: 400 });
+	}
+	db();
+	await schema;
+	await env.DB.prepare(
+		"INSERT INTO stars (ticket_id, cell, hue) SELECT id, ?, ? FROM tickets WHERE id = ? ON CONFLICT DO NOTHING",
+	)
+		.bind(Math.floor(Math.random() * SKY_W * SKY_H), hue, id)
+		.run();
+	const s = await sky(id);
+	if (s.mine === null) {
+		return Response.json({ error: "not found" }, { status: 404 });
+	}
+	return Response.json(s);
+}
+
 async function ticket(id: string): Promise<Response> {
 	const d = db();
 	await schema;
@@ -277,6 +324,7 @@ async function ticket(id: string): Promise<Response> {
 				? null
 				: { name: t.lot_name, win: t.is_win === 1, url: t.is_win === 1 ? t.gift_url : null },
 		knots: await knots(t.id),
+		stars: await sky(t.id),
 		ema: {
 			...(await rank("emas", t.id)),
 			body:
@@ -302,14 +350,16 @@ export default {
 		if (parts[0] === "ticket" && parts[1] && parts.length === 2 && req.method === "GET") {
 			return ticket(parts[1]);
 		}
-		if (
-			parts[0] === "ticket" &&
-			parts[1] &&
-			(parts[2] === "knot" || parts[2] === "ema") &&
-			parts.length === 3 &&
-			req.method === "POST"
-		) {
-			return parts[2] === "knot" ? tie(req, parts[1]) : dedicate(req, parts[1]);
+		if (parts[0] === "ticket" && parts[1] && parts.length === 3 && req.method === "POST") {
+			// Map にするのは "constructor" などのプロトタイプのキーを拾わないため
+			const fn = new Map([
+				["knot", tie],
+				["ema", dedicate],
+				["star", star],
+			]).get(parts[2]);
+			if (fn) {
+				return fn(req, parts[1]);
+			}
 		}
 		if (parts[0] === "presence" && parts.length === 1) {
 			// 他サイトからの接続は断る（WebSocket は CORS の対象外）

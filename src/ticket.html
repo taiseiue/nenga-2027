@@ -651,7 +651,7 @@ uniform float uTime;
 				COMMON +
 				`
 uniform vec2 uRes,uLook; uniform sampler2D uHeat; uniform vec4 uOrb[16],uStepAt[8]; uniform float uTouch,uKnots,uMine,uEmas,uEmaMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
-uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC;
+uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC; uniform sampler2D uSky; uniform float uStarAge;
 in vec2 vUv; out vec4 o;
 float gGlow;
 float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
@@ -827,7 +827,47 @@ vec3 sky(vec3 rd){
  vec3 q=vec3(fbm(p),fbm(p+vec3(5.2,1.3,2.)),0.);
  float f=fbm(p+3.*q);
  vec3 c=mix(vec3(.01,0.,.03),uColA*.4,f*f*1.5)+uColB*.22*q.x*q.x*q.x;
- c+=pow(h31(floor(rd*260.)),90.)*2.;
+ c+=pow(h31(floor(rd*260.)),90.)*.9;
+ return c;
+}
+// 神々の星空: 空を 48×16 区画に分け、参拝した人の神が区画ごとに星として灯る。
+// 隣り合う区画の星どうしは線で結ばれ、参拝者が増えるほど星座になっていく。
+vec3 starDir(vec2 c){
+ vec2 j=vec2(h31(vec3(c,7.)),h31(vec3(c,13.)))*.7+.15;
+ float az=((c.x+j.x)/48.-.5)*6.2832, el=((c.y+j.y)/16.*.6+.04)*1.5708; // 地平線から約58°まで: 見上げなくても見える
+ return vec3(cos(el)*sin(az),sin(el),-cos(el)*cos(az));
+}
+vec3 stars(vec3 rd){
+ if(rd.y<0.) return vec3(0);
+ vec2 cc=floor(vec2((atan(rd.x,-rd.z)/6.2832+.5)*48.,(asin(min(rd.y,1.))/1.5708-.04)/.6*16.));
+ vec3 d[9],k[9]; float on[9]; vec3 c=vec3(0);
+ for(int i=0;i<9;i++){
+  vec2 q=cc+vec2(i%3-1,i/3-1);
+  on[i]=0.; d[i]=vec3(0,1,0); k[i]=vec3(0);
+  if(q.y<0.||q.y>15.) continue;
+  q.x=mod(q.x,48.);
+  vec4 s=texelFetch(uSky,ivec2(q),0);
+  if(s.r<.5) continue;
+  on[i]=1.; d[i]=starDir(q);
+  k[i]=.55+.45*cos(6.2832*(s.g-vec3(0,.333,.667)));
+  float a=length(rd-d[i]), ph=h31(vec3(q,3.));
+  bool mine=s.b>.5;
+  float tw=mine?.5+1.2*(.5+.5*sin(uTime*4.)):.75+.25*sin(uTime*(1.5+ph*2.)+ph*40.);
+  float r=mine?.011:.0065;
+  float born=mine?exp(-uStarAge*1.2):0.; // 自分の星が生まれた瞬間に大きく光る
+  r*=1.+born*4.;
+  vec3 o=rd-d[i]; vec3 ax=normalize(cross(d[i],vec3(0,1,0))), ay=cross(ax,d[i]);
+  vec2 f=vec2(dot(o,ax),dot(o,ay))/r; // 十字の光芒
+  float ray=exp(-abs(f.x)*abs(f.y)*6.)*exp(-length(f)*.35)*.5;
+  c+=k[i]*tw*(exp(-a*a/(r*r))*3.+.12*r/(a+r*.5)+ray*(mine?2.:1.))+vec3(1)*exp(-a*a/(r*r*.12))*tw*1.5;
+  if(mine) c+=k[i]*smoothstep(.003,0.,abs(a-.02-uStarAge*.05))*exp(-uStarAge*.6)*2.;
+ }
+ for(int i=0;i<9;i++) for(int j=i+1;j<9;j++){
+  if(on[i]*on[j]<.5||abs(i%3-j%3)>1||abs(i/3-j/3)>1) continue;
+  vec3 pa=rd-d[i], ba=d[j]-d[i];
+  float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.), e=length(pa-ba*h);
+  c+=mix(k[i],k[j],h)*(smoothstep(.003,0.,e)*.55+exp(-e*e*4e4)*.15);
+ }
  return c;
 }
 void main(){
@@ -851,7 +891,7 @@ void main(){
   t+=h.x*.75; n++;
  }
  float glow=gGlow;
- vec3 col=skyc;
+ vec3 col=skyc+stars(rd);
  if(t<90.){
   vec3 p=ro+rd*t, nn=normal(p);
   vec3 l=normalize(vec3(.4,.9,-.3));
@@ -1373,6 +1413,53 @@ void main(){
 			let knotCount = T.knots?.count ?? 0,
 				knotMine = T.knots?.mine ?? null,
 				tying = false;
+			// 神々の星空: 参拝した人の神が空の区画に星として灯る（区画数は src/index.ts の SKY_W/SKY_H と一致）
+			const SKY_W = 48,
+				SKY_H = 16,
+				skyBuf = new Uint8Array(SKY_W * SKY_H * 4),
+				myHue = Math.floor(hue * 256) % 256;
+			let skyGL = null,
+				skyDirty = true,
+				starMine = T.stars?.mine ?? null,
+				starBorn = -99;
+			function setStars({ mine, list }) {
+				skyBuf.fill(0);
+				for (const [c, h] of list)
+					if (c >= 0 && c < SKY_W * SKY_H) skyBuf.set([255, h, 0, 255], c * 4);
+				if (mine !== null) skyBuf.set([255, myHue, 255, 255], mine * 4);
+				skyDirty = true;
+			}
+			setStars(T.stars ?? { mine: null, list: [] });
+			function skyTex() {
+				if (!skyGL) {
+					skyGL = texture(SKY_W, SKY_H);
+					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+					gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+				}
+				if (skyDirty) {
+					gl.bindTexture(gl.TEXTURE_2D, skyGL);
+					gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SKY_W, SKY_H, gl.RGBA, gl.UNSIGNED_BYTE, skyBuf);
+					skyDirty = false;
+				}
+				return skyGL;
+			}
+			async function makeStar() {
+				if (starMine !== null) return;
+				try {
+					const r = await fetch(`/ticket/${encodeURIComponent(T.id)}/star`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ hue: myHue }),
+					});
+					if (!r.ok) return;
+					const s = await r.json();
+					starMine = s.mine;
+					starBorn = time;
+					setStars(s);
+				} catch {
+					// 星にならなくても参拝はできる
+				}
+			}
 			// 絵馬: 送り主へのお返事。神託画面のボタンか、探索中に絵馬掛けへ近づくと書ける
 			let emaCount = T.ema?.count ?? 0,
 				emaMine = T.ema?.mine ?? null,
@@ -1558,6 +1645,8 @@ void main(){
 					"uOrb[0]": orbBuf,
 					"uStepAt[0]": stepBuf,
 					uHeat: heatTex(),
+					uSky: skyTex(),
+					uStarAge: time - starBorn,
 					uTouch: touch,
 					uKnots: knotCount,
 					uEmas: emaCount,
@@ -2308,7 +2397,10 @@ void main(){
 			addEventListener("pointerup", () => (ptr.down = 0));
 			addEventListener("pointercancel", () => (ptr.down = 0));
 			addEventListener("resize", resize);
-			$("btnEnter").onclick = () => go("warp");
+			$("btnEnter").onclick = () => {
+				go("warp");
+				makeStar();
+			};
 			// iOS の許可ダイアログはタップ（click）の中でしか出せないので最初のタップで聞く
 			addEventListener("click", enableGyro);
 			$("btnOracle").onclick = () => touchDeity(innerWidth / 2, innerHeight / 2);

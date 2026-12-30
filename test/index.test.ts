@@ -161,6 +161,30 @@ it("lots, tickets and swapping a lot work end to end", async () => {
 	page = await exports.default.fetch(`${BASE}/ticket/${tid}`).then((r) => r.text());
 	expect(page).toContain(String.raw`"body":"今年も\u003cb>よろしく\u003c/b>"`);
 
+	// 神々の星空: 1御札1つ。位置はサーバーが決め、二度目は動かない。御札IDは返さない。
+	expect(page).toContain('"stars":{"mine":null,"list":[]}');
+	const star = (id: string, hue: unknown, origin = BASE) =>
+		exports.default.fetch(`${BASE}/ticket/${id}/star`, {
+			method: "POST",
+			headers: { origin, "content-type": "application/json" },
+			body: JSON.stringify({ hue }),
+		});
+	expect((await star(tid, 10, "https://evil.example")).status).toBe(403);
+	expect((await star(tid, 256)).status).toBe(400);
+	expect((await star(tid, "1")).status).toBe(400);
+	expect((await star("123", 10)).status).toBe(404);
+	const s1 = await (await star(tid, 10)).json<{ mine: number; list: Array<[number, number]> }>();
+	expect(s1.list).toEqual([[s1.mine, 10]]);
+	expect(await (await star(tid, 99)).json()).toEqual(s1);
+	expect(
+		(
+			await exports.default.fetch(`${BASE}/ticket/${tid}/constructor`, {
+				method: "POST",
+				headers: { origin: BASE },
+			})
+		).status,
+	).toBe(404);
+
 	expect((await exports.default.fetch(`${BASE}/ticket/123`)).status).toBe(404);
 });
 
