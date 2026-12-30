@@ -361,6 +361,19 @@
 				transform: scale(1.5);
 				border-color: #ff3550;
 			}
+			#btnSound {
+				position: fixed;
+				left: 12px;
+				bottom: max(12px, env(safe-area-inset-bottom));
+				z-index: 2;
+				padding: 6px 12px;
+				font: 11px var(--mono);
+				letter-spacing: 0.1em;
+			}
+			#btnSound[aria-pressed="true"] {
+				color: var(--fg);
+				border-color: rgba(255, 255, 255, 0.45);
+			}
 			#hud {
 				position: fixed;
 				left: 12px;
@@ -383,6 +396,7 @@
 	<body>
 		<canvas id="gl" aria-hidden="true"></canvas>
 		<div id="hud" aria-hidden="true"></div>
+		<button id="btnSound" class="ghost" aria-pressed="false" aria-label="環境音">♪ 音 OFF</button>
 		<div id="ui">
 			<section id="boot" class="panel" aria-live="polite">
 				<pre id="log"></pre>
@@ -401,6 +415,7 @@
 				<p class="kicker" id="deityNo"></p>
 				<h2 id="deityName"></h2>
 				<p class="kana" id="deityKana"></p>
+				<p class="kana" id="deityMusic"></p>
 				<ul class="tags" id="benefits"></ul>
 				<div class="message" id="message"></div>
 				<p class="sub" id="touchHint">御神体に触れると、神託が降ります。</p>
@@ -1300,6 +1315,7 @@ void main(){
 						if (jumpY === 0) {
 							jumpV = 0;
 							addStep(camX, camZ - anchorZ, 1.8); // 着地は大きな波紋
+							sound.thump();
 						}
 					}
 					look = [ly, lp];
@@ -1417,6 +1433,7 @@ void main(){
 					touch = 0.6;
 					S.flash = 0.3;
 					setTimeout(() => (S.flash = 0), 140);
+					sound.chime();
 					toast(first ? "絵馬を奉納しました ── 送り主に届きます" : "絵馬を書き直しました");
 				} catch (err) {
 					toast(`奉納できませんでした（${err.message}）`);
@@ -1444,6 +1461,7 @@ void main(){
 					knotMine = k.mine;
 					S.flash = 0.25;
 					setTimeout(() => (S.flash = 0), 140);
+					sound.chime();
 					toast(`おみくじを神木に結びました ── ${(k.mine + 1).toLocaleString("ja-JP")} 本目`);
 				} catch {
 					setTimeout(() => (tying = false), 5000); // 失敗したら少し待って再挑戦
@@ -1655,6 +1673,277 @@ void main(){
 				requestAnimationFrame(frame);
 			}
 
+			// ───────── 音: 御神体のシードから生まれる環境音（WebAudio で合成、音源ファイルなし） ─────────
+			// 性格（音階・調・テンポ・鈴の音色・鈴の多さ）は deityNo だけで決まる。鳴るタイミングは毎回ゆらぐ。
+			const sound = (() => {
+				const AR = mulberry32(Math.imul(deityNo, 0x85ebca6b) ^ 0x6b43a9b5);
+				const SCALES = [
+					["民謡音階", [0, 3, 5, 7, 10]],
+					["都節音階", [0, 1, 5, 7, 8]],
+					["律音階", [0, 2, 5, 7, 9]],
+					["琉球音階", [0, 4, 5, 7, 11]],
+				];
+				const KEYS = [
+					["ハ", 0],
+					["ニ", 2],
+					["ホ", 4],
+					["ヘ", 5],
+					["ト", 7],
+					["イ", 9],
+					["ロ", 11],
+				];
+				const [scaleName, scale] = pick(AR, SCALES),
+					[keyName, key] = pick(AR, KEYS),
+					beat = 7 + AR() * 6, // 和音が移ろう間隔(秒)
+					bellRatio = pick(AR, [1.41, 2.0, 2.76, 3.5, 4.2]),
+					bellDensity = 0.25 + AR() * 0.5,
+					brightness = 300 + AR() * 900,
+					prog = Array.from({ length: 4 }, () => Math.floor(AR() * scale.length));
+				const label = `御神楽 ── ${scaleName}・${keyName}調`;
+				const root = 38 + key; // 低いドローンの基音(MIDI)
+				const note = (deg, oct = 0) =>
+					root +
+					12 * (oct + Math.floor(deg / scale.length)) +
+					scale[((deg % scale.length) + scale.length) % scale.length];
+				const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+
+				let ctx = null,
+					master,
+					dry,
+					send,
+					bus = {},
+					on = localStorage.getItem("nenga-sound") !== "off",
+					chordI = 0;
+				const droneOsc = [];
+
+				function noiseBuffer(sec) {
+					const b = ctx.createBuffer(1, ctx.sampleRate * sec, ctx.sampleRate),
+						d = b.getChannelData(0);
+					for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+					return b;
+				}
+				function init() {
+					ctx = new AudioContext();
+					master = ctx.createGain();
+					master.gain.value = 0;
+					const comp = ctx.createDynamicsCompressor();
+					master.connect(comp).connect(ctx.destination);
+					// 境内の残響: 指数減衰するノイズをインパルス応答にする
+					const rev = ctx.createConvolver(),
+						len = ctx.sampleRate * 4.5,
+						ir = ctx.createBuffer(2, len, ctx.sampleRate);
+					for (let c = 0; c < 2; c++) {
+						const d = ir.getChannelData(c);
+						for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+					}
+					rev.buffer = ir;
+					dry = ctx.createGain();
+					send = ctx.createGain();
+					send.gain.value = 0.9;
+					dry.connect(master);
+					send.connect(rev).connect(master);
+					for (const k of ["drone", "wind", "pad", "bell"]) {
+						bus[k] = ctx.createGain();
+						bus[k].gain.value = 0;
+						bus[k].connect(dry);
+						bus[k].connect(send);
+					}
+					// ドローン: 基音と五度を少しずらして重ね、ゆっくり開閉するローパスに通す
+					const lp = ctx.createBiquadFilter();
+					lp.type = "lowpass";
+					lp.frequency.value = brightness * 0.5;
+					lp.Q.value = 2;
+					lp.connect(bus.drone);
+					const lfo = ctx.createOscillator(),
+						lfoG = ctx.createGain();
+					lfo.frequency.value = 0.03 + AR() * 0.05;
+					lfoG.gain.value = brightness * 0.35;
+					lfo.connect(lfoG).connect(lp.frequency);
+					lfo.start();
+					for (const [m, det, type] of [
+						[root, -6, "sawtooth"],
+						[root, 5, "sawtooth"],
+						[root + 7, 0, "triangle"],
+						[root - 12, 0, "sine"],
+					]) {
+						const o = ctx.createOscillator(),
+							g = ctx.createGain();
+						o.type = type;
+						o.frequency.value = hz(m);
+						o.detune.value = det;
+						o.base = det;
+						g.gain.value = type === "sine" ? 0.35 : 0.12;
+						o.connect(g).connect(lp);
+						o.start();
+						droneOsc.push(o);
+					}
+					// 風: ノイズを帯域通過させ、ゆっくり揺らす
+					const n = ctx.createBufferSource(),
+						bp = ctx.createBiquadFilter(),
+						wl = ctx.createOscillator(),
+						wg = ctx.createGain();
+					n.buffer = noiseBuffer(3);
+					n.loop = true;
+					bp.type = "bandpass";
+					bp.frequency.value = 500;
+					bp.Q.value = 0.6;
+					wl.frequency.value = 0.07;
+					wg.gain.value = 300;
+					wl.connect(wg).connect(bp.frequency);
+					n.connect(bp).connect(bus.wind);
+					n.start();
+					wl.start();
+					bus.windFilter = bp;
+					loop();
+				}
+				// 和音: 音階の度数から3声をゆっくり立ち上げて消す
+				function chord() {
+					const t = ctx.currentTime,
+						base = prog[chordI++ % prog.length];
+					for (const [i, d] of [0, 2, 4].entries()) {
+						const o = ctx.createOscillator(),
+							g = ctx.createGain();
+						o.type = i === 0 ? "triangle" : "sine";
+						o.frequency.value = hz(note(base + d, 2));
+						o.detune.value = (Math.random() - 0.5) * 8;
+						g.gain.setValueAtTime(0, t);
+						g.gain.linearRampToValueAtTime(0.05, t + beat * 0.35);
+						g.gain.linearRampToValueAtTime(0, t + beat * 1.4);
+						o.connect(g).connect(bus.pad);
+						o.start(t);
+						o.stop(t + beat * 1.5);
+					}
+				}
+				// 鈴: FM 合成。比率は神ごとに固定、余韻は長め
+				function bell(m, vel = 0.12, decay = 3.5, to = bus.bell) {
+					if (!ctx) return;
+					const t = ctx.currentTime,
+						f = hz(m),
+						c = ctx.createOscillator(),
+						mod = ctx.createOscillator(),
+						mg = ctx.createGain(),
+						g = ctx.createGain();
+					c.frequency.value = f;
+					mod.frequency.value = f * bellRatio;
+					mg.gain.setValueAtTime(f * 2.2, t);
+					mg.gain.exponentialRampToValueAtTime(f * 0.05, t + decay * 0.6);
+					mod.connect(mg).connect(c.frequency);
+					g.gain.setValueAtTime(0, t);
+					g.gain.linearRampToValueAtTime(vel, t + 0.005);
+					g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+					c.connect(g).connect(to);
+					c.start(t);
+					mod.start(t);
+					c.stop(t + decay + 0.1);
+					mod.stop(t + decay + 0.1);
+				}
+				function loop() {
+					const step = () => {
+						if (!ctx) return;
+						if (stage !== "boot" && stage !== "approach") chord();
+						setTimeout(step, beat * 1000);
+					};
+					const sparkle = () => {
+						if (!ctx) return;
+						if (stage !== "boot" && Math.random() < bellDensity)
+							bell(note(Math.floor(Math.random() * 7), 3), 0.04 + Math.random() * 0.05);
+						setTimeout(sparkle, 900 + Math.random() * 2600);
+					};
+					step();
+					sparkle();
+				}
+				function mix() {
+					if (!ctx) return;
+					const t = ctx.currentTime,
+						inShrine = stage === "shrine" || stage === "oracle" || stage === "explore",
+						set = (k, v, tc = 1.5) => bus[k].gain.setTargetAtTime(v, t, tc);
+					set("drone", stage === "boot" ? 0.15 : inShrine ? 0.55 : 0.8);
+					set("wind", stage === "warp" ? 1.4 : inShrine ? 0.35 : 0.8, stage === "warp" ? 0.3 : 1.5);
+					set("pad", inShrine ? 1 : 0, 2.5);
+					set("bell", inShrine ? 1 : 0.4);
+					bus.windFilter.frequency.setTargetAtTime(
+						stage === "warp" ? 3200 : 500,
+						t,
+						stage === "warp" ? 0.8 : 1,
+					);
+					// 鳥居をくぐる瞬間: ドローンが一度うねって半音上がって戻る
+					for (const o of droneOsc) {
+						o.detune.cancelScheduledValues(t);
+						o.detune.setTargetAtTime(o.base + (stage === "warp" ? 120 : 0), t, 0.6);
+					}
+				}
+				function setOn(v) {
+					on = v;
+					localStorage.setItem("nenga-sound", v ? "on" : "off");
+					$("btnSound").setAttribute("aria-pressed", String(v));
+					$("btnSound").textContent = v ? "♪ 音 ON" : "♪ 音 OFF";
+					if (v && !ctx) init();
+					if (!ctx) return;
+					if (v) ctx.resume();
+					master.gain.setTargetAtTime(v ? 0.55 : 0, ctx.currentTime, 0.6);
+					if (v) mix();
+				}
+				// 自動再生できないので、最初の操作で鳴らし始める（OFF を選んだ人は鳴らさない）
+				const first = (e) => {
+					if (e.target.closest?.("#btnSound")) return; // ボタン自体は下の click で切り替える
+					removeEventListener("pointerdown", first);
+					removeEventListener("keydown", first);
+					if (on) setOn(true);
+				};
+				addEventListener("pointerdown", first);
+				addEventListener("keydown", first);
+				$("btnSound").addEventListener("click", (e) => {
+					e.stopPropagation();
+					removeEventListener("pointerdown", first);
+					removeEventListener("keydown", first);
+					setOn(!(on && ctx));
+				});
+				document.addEventListener("visibilitychange", () => {
+					if (!ctx || !on) return;
+					if (document.hidden) ctx.suspend();
+					else ctx.resume();
+				});
+				$("deityMusic").textContent = label;
+				$("btnSound").setAttribute("aria-pressed", "false");
+				return {
+					label,
+					stage: mix,
+					// 柏手: 短いノイズを帯域通過、残響多め
+					clap() {
+						if (!ctx || !on) return;
+						const t = ctx.currentTime,
+							s = ctx.createBufferSource(),
+							f = ctx.createBiquadFilter(),
+							g = ctx.createGain();
+						s.buffer = noiseBuffer(0.2);
+						f.type = "bandpass";
+						f.frequency.value = 1100 + Math.random() * 300;
+						f.Q.value = 1.2;
+						g.gain.setValueAtTime(0.5, t);
+						g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+						s.connect(f).connect(g);
+						g.connect(dry);
+						g.connect(send);
+						s.start(t);
+					},
+					// 御神体に触れる: 低い鐘と、うなりを生む少しずれた倍音
+					gong() {
+						if (!ctx || !on) return;
+						bell(root, 0.3, 8, dry);
+						bell(root + 12.08, 0.12, 6);
+						bell(note(4, 1), 0.08, 5);
+					},
+					chime() {
+						if (!ctx || !on) return;
+						[0, 2, 4].forEach((d, i) => setTimeout(() => bell(note(d, 3), 0.1, 3), i * 140));
+					},
+					thump() {
+						if (!ctx || !on) return;
+						bell(root - 12, 0.18, 0.6, dry);
+					},
+				};
+			})();
+
 			// ───────── UI ─────────
 			const seedHex = cyrb53(T.id).toString(16).padStart(14, "0");
 			const NOISE = "01アイウエオカキクケコサシスセソ神祈電鳥居░▒▓█<>/#*";
@@ -1689,6 +1978,7 @@ void main(){
 			function go(next) {
 				stage = next;
 				st = 0;
+				sound.stage();
 				if (next !== "warp") {
 					S.warp = 0;
 					S.roll = 0;
@@ -1998,6 +2288,7 @@ void main(){
 			}
 			function touchDeity(px, py) {
 				touch = 1;
+				sound.gong();
 				pulse = 0;
 				pulsePos = [px / innerWidth, 1 - py / innerHeight];
 				S.flash = 0.45;
@@ -2026,6 +2317,7 @@ void main(){
 				pulse = 0;
 				pulsePos = [ptr.x, ptr.y];
 				S.flash = stage === "warp" ? S.flash : 0.04;
+				sound.clap();
 				setTimeout(() => stage !== "warp" && (S.flash = 0), 80);
 			});
 			addEventListener("pointerup", () => (ptr.down = 0));
