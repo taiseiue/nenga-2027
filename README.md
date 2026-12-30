@@ -4,23 +4,28 @@
 
 Cloudflare Workers + D1 で動くデジタル年賀状。
 
-- `/admin` 社務所（管理画面, Basic認証）: くじの登録、御札（チケット）の発行・編集・くじの付け替え
+- `/admin` 社務所（管理画面, Cloudflare Access）: くじの登録、御札（チケット）の発行・編集・くじの付け替え
 - `/ticket/:id` 参拝画面: id は snowflake
 
 ## 開発
 
 ```sh
-echo 'ADMIN_PASSWORD=dev-pass' > .dev.vars
-pnpm dev     # http://localhost:8787/admin （ユーザー名は任意）
+pnpm dev     # http://localhost:8787/admin （開発モードでは認証なし）
 pnpm test
 ```
 
 ## デプロイ
 
 ```sh
-pnpm deploy                                                   # D1 は自動作成
-npx wrangler secret put ADMIN_PASSWORD --name nenga-2027
+pnpm deploy   # D1 は自動作成
 ```
+
+`/admin` は Cloudflare Access で保護します。
+
+1. Zero Trust > Access > Applications で Self-hosted アプリを作成し、`<ドメイン>/admin` を保護する（`/ticket` は公開のまま）
+2. アプリの **Application Audience (AUD) Tag** とチームドメイン（`xxx.cloudflareaccess.com`）を `cloudflare.config.ts` の `ACCESS_AUD` / `ACCESS_TEAM_DOMAIN` に設定して再デプロイ
+
+Worker 側でも `Cf-Access-Jwt-Assertion` を検証するため、Access を通らない経路（workers.dev など）からは 403 になります。未設定のままでも `/admin` は常に 403（fail closed）。
 
 テーブルは初回リクエスト時に `CREATE TABLE IF NOT EXISTS` で作成されます。
 

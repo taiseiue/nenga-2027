@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { verifyAccessJwt } from "./access.ts";
 import { adminPage, ticketEditPage } from "./admin.ts";
 import ticketHtml from "./ticket.html?raw";
 
@@ -47,25 +48,15 @@ const html = (body: string, status = 200) =>
 	});
 const redirect = (to: string) => new Response(null, { status: 303, headers: { location: to } });
 
-async function authorized(req: Request): Promise<boolean> {
-	const pass = env.ADMIN_PASSWORD;
-	if (!pass) {
-		return false;
+function authorized(req: Request): Promise<boolean> | boolean {
+	if (env.ADMIN_AUTH === "off") {
+		return true; // local dev / tests only (see cloudflare.config.ts)
 	}
-	const [scheme, cred] = (req.headers.get("authorization") ?? "").split(" ");
-	if (scheme !== "Basic" || !cred) {
-		return false;
-	}
-	let given: string;
-	try {
-		given = atob(cred).split(":").slice(1).join(":");
-	} catch {
-		return false;
-	}
-	const [a, b] = await Promise.all(
-		[given, pass].map(async (s) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))),
+	return verifyAccessJwt(
+		req.headers.get("cf-access-jwt-assertion") ?? "",
+		env.ACCESS_TEAM_DOMAIN,
+		env.ACCESS_AUD,
 	);
-	return crypto.subtle.timingSafeEqual(a, b);
 }
 
 function validUrl(s: string): string | null {
@@ -82,16 +73,13 @@ function validUrl(s: string): string | null {
 
 async function admin(req: Request, path: Array<string>): Promise<Response> {
 	if (!(await authorized(req))) {
-		return new Response("Unauthorized", {
-			status: 401,
-			headers: { "www-authenticate": 'Basic realm="nenga-admin", charset="UTF-8"' },
-		});
+		return new Response("Forbidden", { status: 403 });
 	}
 	const d = db();
 	await schema;
 
 	if (req.method === "POST") {
-		// Basic auth is auto-sent by browsers, so block cross-site form posts.
+		// The Access cookie is auto-sent by browsers, so block cross-site form posts.
 		const origin = req.headers.get("origin");
 		if (origin && origin !== new URL(req.url).origin) {
 			return new Response("Bad origin", { status: 403 });

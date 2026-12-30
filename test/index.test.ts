@@ -1,13 +1,13 @@
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vite-plus/test";
+import { verifyAccessJwt } from "../src/access.ts";
 import { snowflake } from "../src/index.ts";
 
 const BASE = "https://nenga.example";
-const auth = { authorization: `Basic ${btoa("admin:test-pass")}` };
 const post = (path: string, body: Record<string, string>) =>
 	exports.default.fetch(`${BASE}${path}`, {
 		method: "POST",
-		headers: { ...auth, origin: BASE },
+		headers: { origin: BASE },
 		body: new URLSearchParams(body),
 		redirect: "manual",
 	});
@@ -19,17 +19,63 @@ it("snowflake ids are increasing and time-ordered", () => {
 	expect(Number((a >> 22n) + 1_767_225_600_000n)).toBe(Date.UTC(2027, 0, 1));
 });
 
-it("admin requires the password", async () => {
-	expect((await exports.default.fetch(`${BASE}/admin`)).status).toBe(401);
-	const bad = { authorization: `Basic ${btoa("admin:nope")}` };
-	expect((await exports.default.fetch(`${BASE}/admin`, { headers: bad })).status).toBe(401);
-	expect((await exports.default.fetch(`${BASE}/admin`, { headers: auth })).status).toBe(200);
+const enc = (o: object) =>
+	btoa(JSON.stringify(o)).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
+
+it("verifies Cloudflare Access JWTs", async () => {
+	const team = "team.cloudflareaccess.com";
+	const aud = "aud-tag";
+	const now = 1_800_000_000;
+	const pair = await crypto.subtle.generateKey(
+		{
+			name: "RSASSA-PKCS1-v1_5",
+			modulusLength: 2048,
+			publicExponent: new Uint8Array([1, 0, 1]),
+			hash: "SHA-256",
+		},
+		true,
+		["sign", "verify"],
+	);
+	if (!("privateKey" in pair)) {
+		throw new Error("expected a key pair");
+	}
+	const { privateKey, publicKey } = pair;
+	const exported = await crypto.subtle.exportKey("jwk", publicKey);
+	if (!("kty" in exported)) {
+		throw new TypeError("expected a JWK");
+	}
+	const jwk = { ...exported, kid: "k1" };
+	const keys = async () => ({ keys: [jwk] });
+	const sign = async (payload: object, kid = "k1") => {
+		const data = `${enc({ alg: "RS256", kid })}.${enc(payload)}`;
+		const sig = new Uint8Array(
+			await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(data)),
+		);
+		return `${data}.${btoa(String.fromCharCode(...sig))
+			.replaceAll("=", "")
+			.replaceAll("+", "-")
+			.replaceAll("/", "_")}`;
+	};
+	const good = { aud: [aud], iss: `https://${team}`, exp: now + 60 };
+	const check = (t: string, a = aud) => verifyAccessJwt(t, team, a, keys, now);
+
+	expect(await check(await sign(good))).toBe(true);
+	expect(await check(await sign(good), "other-aud")).toBe(false);
+	expect(await check(await sign({ ...good, exp: now - 1 }))).toBe(false);
+	expect(await check(await sign({ ...good, iss: "https://evil.cloudflareaccess.com" }))).toBe(
+		false,
+	);
+	expect(await check(await sign(good, "unknown-kid"))).toBe(false);
+	const t = await sign(good);
+	expect(await check(t.slice(0, -4) + "AAAA")).toBe(false);
+	expect(await check("")).toBe(false);
+	expect(await verifyAccessJwt(t, "", "", keys, now)).toBe(false);
 });
 
 it("rejects cross-site admin posts", async () => {
 	const res = await exports.default.fetch(`${BASE}/admin/lots`, {
 		method: "POST",
-		headers: { ...auth, origin: "https://evil.example" },
+		headers: { origin: "https://evil.example" },
 		body: new URLSearchParams({ name: "x" }),
 	});
 	expect(res.status).toBe(403);
@@ -50,9 +96,7 @@ it("lots, tickets and swapping a lot work end to end", async () => {
 		).status,
 	).toBe(303);
 	expect((await post("/admin/lots", { name: "残念", is_win: "0" })).status).toBe(303);
-	const lots = await exports.default
-		.fetch(`${BASE}/admin`, { headers: auth })
-		.then((r) => r.text());
+	const lots = await exports.default.fetch(`${BASE}/admin`).then((r) => r.text());
 	const ids = [...lots.matchAll(/<option value="(\d{10,})"/g)].map((m) => m[1]);
 	expect(ids).toHaveLength(2);
 
