@@ -329,7 +329,7 @@
 			</section>
 			<div id="reticle" hidden></div>
 			<section id="explore" hidden>
-				<span id="exploreHint">ドラッグで見回す ／ 長押し・WASDで進む</span>
+				<span id="exploreHint">ドラッグで見回す ／ 長押し・WASDで進む ／ タップ・Spaceで跳ぶ</span>
 				<button class="ghost" id="btnBack">神託に戻る</button>
 			</section>
 			<section id="oracle" class="panel" hidden>
@@ -543,7 +543,7 @@ uniform float uTime;
 			const FS_SCENE =
 				COMMON +
 				`
-uniform vec2 uRes,uLook; uniform float uCamX,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
+uniform vec2 uRes,uLook; uniform float uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
 uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC;
 in vec2 vUv; out vec4 o;
 float gGlow;
@@ -672,7 +672,7 @@ vec3 sky(vec3 rd){
 }
 void main(){
  vec2 uv=(gl_FragCoord.xy*2.-uRes)/uRes.y;
- vec3 ro=vec3(uCamX,1.45,uCamZ);
+ vec3 ro=vec3(uCamX,1.45+uCamY,uCamZ);
  vec3 rd=normalize(vec3(uv,uFocal));
  if(uWarp>.001){ // Domain Warping: 鳥居をくぐる瞬間の空間転移
   vec3 wp=vec3(uv*1.5,uTime*.6);
@@ -735,7 +735,7 @@ void main(){
 				COMMON +
 				`
 in float aId;
-uniform vec2 uRes,uLook; uniform float uCamX,uCamZ,uShrine,uDeityZ,uWarp,uRoll,uFocal; uniform vec3 uColA,uColB;
+uniform vec2 uRes,uLook; uniform float uCamX,uCamY,uCamZ,uShrine,uDeityZ,uWarp,uRoll,uFocal; uniform vec3 uColA,uColB;
 out vec3 vCol;
 vec3 pot(vec3 p){return vec3(noise(p),noise(p+vec3(31.4,17.1,5.9)),noise(p+vec3(-7.3,43.7,19.2)));}
 vec3 curl(vec3 p){const float e=.08;
@@ -752,7 +752,7 @@ void main(){
  vec3 drift=mix(vec3(0,.05,-.5),vec3(0,.6,0),inc);
  float fq=mix(.35,.8,inc), amp=mix(.25,.3,inc), h=a*life/6.;
  for(int i=0;i<6;i++) p+=(curl(p*fq+vec3(0,-uTime*.07,uTime*.03))*amp+drift)*h;
- vec3 rel=p-vec3(uCamX,1.45,uCamZ);
+ vec3 rel=p-vec3(uCamX,1.45+uCamY,uCamZ);
  rel.xy*=rot(-uRoll); rel.xz*=rot(-uLook.x); rel.yz*=rot(-uLook.y);
  gl_Position=rel.z<.2?vec4(2,2,2,1):vec4(rel.x*uFocal*uRes.y/uRes.x,rel.y*uFocal,0.,rel.z);
  float fade=smoothstep(0.,.12,a)*smoothstep(1.,.55,a);
@@ -1013,6 +1013,8 @@ void main(){
 				st = 0,
 				time = 0,
 				camZ = 0,
+				jumpY = 0,
+				jumpV = 0,
 				speed = 2,
 				pulse = 1,
 				pulsePos = [0.5, 0.5],
@@ -1093,6 +1095,11 @@ void main(){
 						nz = camZ + (fz * mv - fx * strafe) * v;
 					if (!blocked(nx, camZ)) camX = nx;
 					if (!blocked(camX, nz)) camZ = nz;
+					if (jumpY > 0 || jumpV > 0) {
+						jumpV -= dt * 14;
+						jumpY = Math.max(0, jumpY + jumpV * dt);
+						if (jumpY === 0) jumpV = 0;
+					}
 					look = [ly, lp];
 				} else {
 					explore = 0;
@@ -1118,6 +1125,7 @@ void main(){
 					uTime: time,
 					uCamZ: camZ,
 					uCamX: camX,
+					uCamY: jumpY,
 					uExplore: explore,
 					uWarp: S.warp,
 					uShrine: S.shrine,
@@ -1426,7 +1434,15 @@ void main(){
 				KeyA: "sleft",
 				KeyD: "sright",
 			};
+			// 接地中だけ跳べる（二段ジャンプなし）
+			const jump = () => {
+				if (stage === "explore" && jumpY === 0 && jumpV === 0) jumpV = 5.5;
+			};
 			addEventListener("keydown", (e) => {
+				if (stage === "explore" && e.code === "Space") {
+					jump();
+					e.preventDefault();
+				}
 				if (stage === "explore" && KEYMAP[e.code]) {
 					keys.add(KEYMAP[e.code]);
 					e.preventDefault();
@@ -1451,7 +1467,7 @@ void main(){
 					dy = e.clientY - drag.y;
 				// 見回すためのドラッグでは歩き出さない
 				if (!walk && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 10)
-					clearTimeout(walkTimer);
+					(clearTimeout(walkTimer), (drag.moved = true));
 				yaw -= dx * 0.005;
 				if (!gyro) pitch = Math.max(-0.9, Math.min(0.9, pitch + dy * 0.004));
 				drag.x = e.clientX;
@@ -1459,6 +1475,8 @@ void main(){
 			});
 			canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 			const release = () => {
+				// 長押し未満・ドラッグなしの短いタップはジャンプ
+				if (drag && !walk && !drag.moved) jump();
 				drag = null;
 				walk = false;
 				clearTimeout(walkTimer);
@@ -1482,7 +1500,7 @@ void main(){
 					p = Math.asin(Math.max(-1, Math.min(1, fz)));
 				if (!gyro) {
 					gyro = { h0: h, h, p };
-					$("exploreHint").textContent = "端末を動かして見回す ／ 長押しで進む";
+					$("exploreHint").textContent = "端末を動かして見回す ／ 長押しで進む ／ タップで跳ぶ";
 				} else {
 					gyro.h = gyro.h + wrap(h - gyro.h) * 0.5;
 					gyro.p += (p - gyro.p) * 0.5;
@@ -1543,7 +1561,7 @@ void main(){
 				keys.clear();
 				release();
 				if (gyro) gyro.h0 = gyro.h;
-				camX = 0;
+				camX = jumpY = jumpV = 0;
 				camZ = anchorZ - 7.5;
 				S.flash = 0.35;
 				setTimeout(() => (S.flash = 0), 120);
