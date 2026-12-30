@@ -1098,9 +1098,12 @@ void main(){
 					explore = 0;
 					camZ += speed * dt;
 					anchorZ = camZ + 7.5;
+					// 最初から端末の向きで見回せる（PCはポインタで少しだけ視差）
+					const ty = (ptr.x - 0.5) * 0.3 - (gyro ? wrap(gyro.h - gyro.h0) : 0),
+						tp = (ptr.y - 0.5) * 0.18 - (gyro ? gyro.p : 0);
 					look = [
-						smooth(look[0], (ptr.x - 0.5) * 0.3, k(2)),
-						smooth(look[1], (ptr.y - 0.5) * 0.18, k(2)),
+						smooth(look[0], look[0] + wrap(ty - look[0]), k(2)),
+						smooth(look[1], Math.max(-1.2, Math.min(1.2, tp)), k(2)),
 					];
 				}
 			}
@@ -1464,7 +1467,7 @@ void main(){
 			addEventListener("pointercancel", release);
 			// 端末の背面方向 = 視線。Rz(α)Rx(β)Ry(γ)·(0,0,-1) から方位と仰角を出す（画面の縦横に依存しない）
 			function onOrient(e) {
-				if (e.alpha === null || stage !== "explore") return;
+				if (e.alpha === null) return;
 				const r = Math.PI / 180,
 					ca = Math.cos(e.alpha * r),
 					sa = Math.sin(e.alpha * r),
@@ -1479,14 +1482,16 @@ void main(){
 					p = Math.asin(Math.max(-1, Math.min(1, fz)));
 				if (!gyro) {
 					gyro = { h0: h, h, p };
-					pitch = 0;
 					$("exploreHint").textContent = "端末を動かして見回す ／ 長押しで進む";
 				} else {
 					gyro.h = gyro.h + wrap(h - gyro.h) * 0.5;
 					gyro.p += (p - gyro.p) * 0.5;
 				}
 			}
+			let gyroAsked = false;
 			async function enableGyro() {
+				if (gyroAsked) return;
+				gyroAsked = true;
 				if (
 					!matchMedia("(pointer: coarse)").matches ||
 					typeof DeviceOrientationEvent === "undefined"
@@ -1522,19 +1527,22 @@ void main(){
 			addEventListener("pointercancel", () => (ptr.down = 0));
 			addEventListener("resize", resize);
 			$("btnEnter").onclick = () => go("warp");
+			// iOS の許可ダイアログはタップ（click）の中でしか出せないので最初のタップで聞く
+			addEventListener("click", enableGyro);
 			$("btnOracle").onclick = () => go("oracle");
 			$("btnExplore").onclick = () => {
 				yaw = look[0];
 				pitch = look[1];
-				gyro = null;
-				enableGyro();
+				if (gyro) {
+					gyro.h0 = gyro.h;
+					pitch += gyro.p;
+				}
 				go("explore");
 			};
 			$("btnBack").onclick = () => {
 				keys.clear();
 				release();
-				removeEventListener("deviceorientation", onOrient);
-				gyro = null;
+				if (gyro) gyro.h0 = gyro.h;
 				camX = 0;
 				camZ = anchorZ - 7.5;
 				S.flash = 0.35;
