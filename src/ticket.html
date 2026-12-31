@@ -448,6 +448,17 @@
 				message: "あけましておめでとうございます。\n本年もよろしくお願いいたします。",
 				lot: { name: "デモ用ギフト券", win: true, url: "https://example.com/" },
 			};
+			// 御札なしの参拝者は、星・みくじ・絵馬を残すときに一度だけ記帳する
+			let guestIn = null;
+			const signIn = () =>
+				T.guest
+					? (guestIn ??= fetch("/guest", { method: "POST" }).then(async (r) => {
+							if (!r.ok) {
+								guestIn = null;
+								throw new Error((await r.json().catch(() => ({}))).error || String(r.status));
+							}
+						}))
+					: Promise.resolve();
 			const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 			const $ = (id) => document.getElementById(id);
 
@@ -1525,6 +1536,7 @@ void main(){
 			async function makeStar() {
 				if (starMine !== null) return;
 				try {
+					await signIn();
 					const r = await fetch(`/ticket/${encodeURIComponent(T.id)}/star`, {
 						method: "POST",
 						headers: { "content-type": "application/json" },
@@ -1640,6 +1652,7 @@ void main(){
 				e.preventDefault();
 				$("emaSubmit").disabled = true;
 				try {
+					await signIn();
 					const r = await fetch(`/ticket/${encodeURIComponent(T.id)}/ema`, {
 						method: "POST",
 						headers: { "content-type": "application/json" },
@@ -1675,6 +1688,7 @@ void main(){
 			async function tieKnot() {
 				tying = true;
 				try {
+					await signIn();
 					const r = await fetch(`/ticket/${encodeURIComponent(T.id)}/knot`, { method: "POST" });
 					if (!r.ok) throw new Error(String(r.status));
 					const k = await r.json();
@@ -2225,7 +2239,8 @@ void main(){
 				}
 				if (next === "approach") {
 					show("approach");
-					decode($("recipient"), T.recipient, 900);
+					$("recipient").parentElement.hidden = !!T.guest;
+					if (!T.guest) decode($("recipient"), T.recipient, 900);
 				}
 				if (next === "warp") show(null);
 				if (next === "explore") show("explore");
@@ -2614,7 +2629,7 @@ void main(){
 				resize();
 				await line("> 電脳神社 接続中 ............ OK");
 				bar(12);
-				await line(`> 御札ID   ${T.id}`);
+				await line(T.guest ? "> 御札     なし（一般参拝）" : `> 御札ID   ${T.id}`);
 				bar(22);
 				await line(`> SEED     0x${seedHex}`);
 				bar(34);

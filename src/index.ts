@@ -16,6 +16,8 @@ export interface Ticket {
 	recipient: string;
 	message: string;
 	lot_id: string | null;
+	// 1 = 御札なしで参拝した人（/ から来た匿名の参拝者）。宛名・メッセージは空。
+	guest: number;
 	// 受け取った人から届いた絵馬（emas を LEFT JOIN したときだけ入る）
 	ema?: string | null;
 	ema_at?: number | null;
@@ -36,7 +38,7 @@ function db(): D1Database {
 			"CREATE TABLE IF NOT EXISTS lots (id TEXT PRIMARY KEY, name TEXT NOT NULL, is_win INTEGER NOT NULL DEFAULT 0, gift_url TEXT)",
 		),
 		env.DB.prepare(
-			"CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, recipient TEXT NOT NULL, message TEXT NOT NULL, lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL)",
+			"CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, recipient TEXT NOT NULL, message TEXT NOT NULL, lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL, guest INTEGER NOT NULL DEFAULT 0)",
 		),
 		// 神木に結ばれたおみくじ。1御札1本、結んだ順は rowid。
 		env.DB.prepare(
@@ -50,7 +52,15 @@ function db(): D1Database {
 		env.DB.prepare(
 			"CREATE TABLE IF NOT EXISTS stars (ticket_id TEXT PRIMARY KEY REFERENCES tickets(id) ON DELETE CASCADE, cell INTEGER NOT NULL, hue INTEGER NOT NULL)",
 		),
-	]);
+	]).then(async () => {
+		// guest 列がなかった頃に作られた tickets へ足す
+		const cols = await env.DB.prepare("SELECT name FROM pragma_table_info('tickets')").all<{
+			name: string;
+		}>();
+		if (!cols.results.some((c) => c.name === "guest")) {
+			await env.DB.prepare("ALTER TABLE tickets ADD COLUMN guest INTEGER NOT NULL DEFAULT 0").run();
+		}
+	});
 	return env.DB;
 }
 
@@ -141,6 +151,10 @@ async function admin(req: Request, path: Array<string>): Promise<Response> {
 				.run();
 			return redirect(`/admin/tickets/${tid}`);
 		}
+		if (kind === "emas" && id && action === "delete") {
+			await d.prepare("DELETE FROM emas WHERE ticket_id = ?").bind(id).run();
+			return redirect("/admin#emas");
+		}
 		if (kind === "tickets" && id && action === "delete") {
 			await d.prepare("DELETE FROM tickets WHERE id = ?").bind(id).run();
 			return redirect("/admin");
@@ -150,7 +164,9 @@ async function admin(req: Request, path: Array<string>): Promise<Response> {
 				return html("宛名が必要です", 400);
 			}
 			await d
-				.prepare("UPDATE tickets SET recipient = ?, message = ?, lot_id = ? WHERE id = ?")
+				.prepare(
+					"UPDATE tickets SET recipient = ?, message = ?, lot_id = ? WHERE id = ? AND guest = 0",
+				)
 				.bind(s("recipient"), s("message"), s("lot_id") || null, id)
 				.run();
 			return redirect(`/admin/tickets/${id}`);
@@ -162,19 +178,18 @@ async function admin(req: Request, path: Array<string>): Promise<Response> {
 		d.prepare("SELECT * FROM lots ORDER BY CAST(id AS INTEGER)").all<Lot>(),
 		d
 			.prepare(
-				"SELECT t.*, e.body AS ema, e.at AS ema_at FROM tickets t LEFT JOIN emas e ON e.ticket_id = t.id ORDER BY CAST(t.id AS INTEGER) DESC",
+				"SELECT t.*, e.body AS ema, e.at AS ema_at FROM tickets t LEFT JOIN emas e ON e.ticket_id = t.id WHERE t.guest = 0 OR e.body IS NOT NULL ORDER BY CAST(t.id AS INTEGER) DESC",
 			)
 			.all<Ticket>(),
 	]);
 	const origin = new URL(req.url).origin;
 	if (path[0] === "tickets" && path[1]) {
-		const t = tickets.results.find((x) => x.id === path[1]);
-		return t
-			? html(ticketEditPage(t, lots.results, tickets.results, origin))
-			: html("Not found", 404);
+		const real = tickets.results.filter((x) => !x.guest);
+		const t = real.find((x) => x.id === path[1]);
+		return t ? html(ticketEditPage(t, lots.results, real, origin)) : html("Not found", 404);
 	}
 	if (path.length === 0) {
-		return html(adminPage(lots.results, tickets.results, origin));
+		return html(adminPage(tickets.results, lots.results, origin));
 	}
 	return html("Not found", 404);
 }
@@ -304,7 +319,7 @@ async function ticket(id: string): Promise<Response> {
 	await schema;
 	const t = await d
 		.prepare(
-			"SELECT t.id, t.recipient, t.message, l.name AS lot_name, l.is_win, l.gift_url FROM tickets t LEFT JOIN lots l ON l.id = t.lot_id WHERE t.id = ?",
+			"SELECT t.id, t.recipient, t.message, l.name AS lot_name, l.is_win, l.gift_url FROM tickets t LEFT JOIN lots l ON l.id = t.lot_id WHERE t.id = ? AND t.guest = 0",
 		)
 		.bind(id)
 		.first<{
@@ -321,7 +336,7 @@ async function ticket(id: string): Promise<Response> {
 			404,
 		);
 	}
-	const data = {
+	return page({
 		id: t.id,
 		recipient: t.recipient,
 		message: t.message,
@@ -329,22 +344,92 @@ async function ticket(id: string): Promise<Response> {
 			t.lot_name === null
 				? null
 				: { name: t.lot_name, win: t.is_win === 1, url: t.is_win === 1 ? t.gift_url : null },
-		knots: await knots(t.id),
-		stars: await sky(t.id),
+		...(await shared(t.id)),
+	});
+}
+
+// 神木・星空・絵馬の、全体の様子とこの人の分
+async function shared(id: string) {
+	return {
+		knots: await knots(id),
+		stars: await sky(id),
 		ema: {
-			...(await rank("emas", t.id)),
+			...(await rank("emas", id)),
 			body:
 				(
-					await d
-						.prepare("SELECT body FROM emas WHERE ticket_id = ?")
-						.bind(t.id)
+					await env.DB.prepare("SELECT body FROM emas WHERE ticket_id = ?")
+						.bind(id)
 						.first<{ body: string }>()
 				)?.body ?? null,
 		},
 	};
+}
+
+function page(data: object, headers: Record<string, string> = {}): Response {
 	// Escape "<" so user text can't close the <script> tag.
 	const json = JSON.stringify(data).replaceAll("<", String.raw`\u003c`);
-	return html(ticketHtml.replace(/\/\*__TICKET__\*\/\s*null/, () => json));
+	const res = html(ticketHtml.replace(/\/\*__TICKET__\*\/\s*null/, () => json));
+	for (const [k, v] of Object.entries(headers)) {
+		res.headers.set(k, v);
+	}
+	return res;
+}
+
+// 御札なしの参拝。参拝者の ID は Cookie に入れ、同じ端末ならまた同じ神に会える。
+// 行を作るのは星・みくじ・絵馬を残すとき（POST /guest）だけなので、見に来ただけでは D1 に何も書かない。
+const GUEST_COOKIE = "nenga_guest";
+const guestId = (req: Request) =>
+	/(?:^|;\s*)nenga_guest=(\d{1,20})(?:;|$)/.exec(req.headers.get("cookie") ?? "")?.[1] ?? null;
+
+async function visit(req: Request): Promise<Response> {
+	db();
+	await schema;
+	let id = guestId(req);
+	// 本物の御札の ID が入っていたら使わない（御札の持ち主は /ticket/:id から来る）
+	if (id && (await isTicket(id))) {
+		id = null;
+	}
+	id ??= snowflake();
+	return page(
+		{ id, guest: true, recipient: "", message: "", lot: null, ...(await shared(id)) },
+		{
+			"set-cookie": `${GUEST_COOKIE}=${id}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`,
+			"cache-control": "private, no-store",
+		},
+	);
+}
+
+const isTicket = async (id: string) =>
+	(await env.DB.prepare("SELECT 1 FROM tickets WHERE id = ? AND guest = 0").bind(id).first()) !==
+	null;
+
+// 参拝者を記帳する。ここから先は /ticket/:id/{star,knot,ema} をそのまま使う。
+async function signIn(req: Request): Promise<Response> {
+	if (!sameOrigin(req)) {
+		return new Response("Bad origin", { status: 403 });
+	}
+	const id = guestId(req);
+	if (!id) {
+		return Response.json({ error: "no guest" }, { status: 400 });
+	}
+	db();
+	await schema;
+	if (await isTicket(id)) {
+		return Response.json({ error: "not a guest" }, { status: 409 });
+	}
+	const known = await env.DB.prepare("SELECT 1 FROM tickets WHERE id = ?").bind(id).first();
+	if (!known) {
+		const ip = req.headers.get("cf-connecting-ip") ?? "local";
+		if (!(await env.GUEST_LIMIT.limit({ key: ip })).success) {
+			return Response.json({ error: "少し待ってからお参りください" }, { status: 429 });
+		}
+		await env.DB.prepare(
+			"INSERT INTO tickets (id, recipient, message, guest) VALUES (?, '', '', 1) ON CONFLICT DO NOTHING",
+		)
+			.bind(id)
+			.run();
+	}
+	return Response.json({ id });
 }
 
 export default {
@@ -375,10 +460,11 @@ export default {
 			}
 			return exports.Presence.getByName("shrine").fetch(req);
 		}
-		if (parts.length === 0) {
-			return html(
-				'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>電脳初詣</title><body style="background:#05030a;color:#e8d9ff;font-family:serif;display:grid;place-items:center;height:100vh;margin:0"><p>電脳初詣 ── 御札のURLからお参りください。</p>',
-			);
+		if (parts.length === 0 && req.method === "GET") {
+			return visit(req);
+		}
+		if (parts[0] === "guest" && parts.length === 1 && req.method === "POST") {
+			return signIn(req);
 		}
 		return html("Not found", 404);
 	},

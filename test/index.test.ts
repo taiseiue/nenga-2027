@@ -265,3 +265,55 @@ it("cleanEma trims, strips control chars and limits length", () => {
 	expect(cleanEma("あ".repeat(201))).toBeNull();
 	expect(cleanEma("👨‍👩‍👧".repeat(200))).not.toBeNull();
 });
+
+it("guests can visit without a ticket and leave a star, knot and ema", async () => {
+	// 見に来ただけでは記帳されず、Cookie の ID が配られる
+	const res = await exports.default.fetch(`${BASE}/`);
+	expect(res.status).toBe(200);
+	const gid = /nenga_guest=(\d+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
+	expect(gid).toBeTruthy();
+	expect(await res.text()).toContain(`"id":"${gid}","guest":true`);
+	const cookie = `nenga_guest=${gid}`;
+	const again = await exports.default.fetch(`${BASE}/`, { headers: { cookie } });
+	expect(await again.text()).toContain(`"id":"${gid}"`);
+
+	const call = (path: string, body?: object, origin = BASE) =>
+		exports.default.fetch(`${BASE}${path}`, {
+			method: "POST",
+			headers: { origin, cookie, "content-type": "application/json" },
+			body: body ? JSON.stringify(body) : undefined,
+		});
+	expect((await call(`/ticket/${gid}/star`, { hue: 3 })).status).toBe(404);
+	expect((await call("/guest", undefined, "https://evil.example")).status).toBe(403);
+	expect(await (await call("/guest")).json()).toEqual({ id: gid });
+	expect((await call(`/ticket/${gid}/star`, { hue: 3 })).status).toBe(200);
+	expect((await call(`/ticket/${gid}/knot`)).status).toBe(200);
+	expect((await call(`/ticket/${gid}/ema`, { body: "匿名です" })).status).toBe(200);
+
+	// 参拝者は /ticket/:id では開けず、管理画面の御札一覧にも出ない。絵馬は「参拝者より」で届く。
+	expect((await exports.default.fetch(`${BASE}/ticket/${gid}`)).status).toBe(404);
+	const admin = await exports.default.fetch(`${BASE}/admin`).then((r) => r.text());
+	expect(admin).toContain("匿名です");
+	expect(admin).toContain("参拝者より");
+	expect(admin).not.toContain(`/ticket/${gid}"`);
+	expect((await post(`/admin/emas/${gid}/delete`, {})).status).toBe(303);
+	expect(await exports.default.fetch(`${BASE}/admin`).then((r) => r.text())).not.toContain(
+		"匿名です",
+	);
+
+	// 本物の御札の ID を Cookie に入れても参拝者にはなれない
+	const created = await post("/admin/tickets", { recipient: "本物", message: "" });
+	const tid = created.headers.get("location")!.split("/").pop()!;
+	const forged = await exports.default.fetch(`${BASE}/`, {
+		headers: { cookie: `nenga_guest=${tid}` },
+	});
+	expect(await forged.text()).not.toContain(`"id":"${tid}"`);
+	expect(
+		(
+			await exports.default.fetch(`${BASE}/guest`, {
+				method: "POST",
+				headers: { origin: BASE, cookie: `nenga_guest=${tid}` },
+			})
+		).status,
+	).toBe(409);
+});

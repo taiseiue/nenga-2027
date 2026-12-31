@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => ({
 			// From Zero Trust > Access > Applications "nenga-2027 - Cloudflare Workers" (empty = /admin always 403).
 			ACCESS_TEAM_DOMAIN: bindings.text("taiseiue.cloudflareaccess.com"),
 			ACCESS_AUD: bindings.text("895c2f721caa02f9a7e35d748fb09b26e94250dbbdc2eb0f47c6e7ffecee3b29"),
+			// 御札なしの参拝者が新しく記帳できる回数（IPごと）。星・みくじ・絵馬の荒らし止め。
+			GUEST_LIMIT: bindings.rateLimit({ namespace: "2027", simple: { limit: 3, period: 60 } }),
 			ADMIN_AUTH: bindings.text(mode === "development" || mode === "test" ? "off" : "access"),
 		},
 	},

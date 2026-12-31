@@ -6,7 +6,8 @@ const esc = (s: string | null | undefined) =>
 const jst = (ms: number | null | undefined) =>
 	ms ? new Date(ms).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) : "";
 const emaCard = (t: Ticket) =>
-	`<figure class="ema"><blockquote>${esc(t.ema)}</blockquote><figcaption>${esc(t.recipient)} 様より · ${esc(jst(t.ema_at))}</figcaption></figure>`;
+	`<figure class="ema"><blockquote>${esc(t.ema)}</blockquote><figcaption>${t.guest ? "参拝者より" : `${esc(t.recipient)} 様より`} · ${esc(jst(t.ema_at))}</figcaption>
+<form method="post" action="/admin/emas/${esc(t.id)}/delete" onsubmit="return confirm('この絵馬を外しますか？')"><button class="ghost">外す</button></form></figure>`;
 
 const layout = (title: string, body: string) => `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -34,6 +35,7 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--mut
 .ema{margin:0;padding:22px 18px 14px;background:linear-gradient(#c9a26b,#a97c45);color:#2a1606;clip-path:polygon(50% 0,100% 18%,100% 100%,0 100%,0 18%);border-radius:0 0 6px 6px;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
 .ema blockquote{margin:0 0 10px;white-space:pre-wrap;font-size:15px;line-height:1.7}
 .ema figcaption{font:11px ui-monospace,monospace;color:#5a3a1a}
+.ema form{margin-top:8px;text-align:right}.ema button.ghost{color:#5a3a1a;border-color:#8a6230;padding:2px 10px;font-size:11px}
 </style></head><body><main>${body}</main></body></html>`;
 
 function lotOptions(
@@ -54,9 +56,10 @@ function lotOptions(
 	].join("");
 }
 
-export function adminPage(lots: Array<Lot>, tickets: Array<Ticket>, origin: string): string {
+export function adminPage(all: Array<Ticket>, lots: Array<Lot>, origin: string): string {
 	const lotName = new Map(lots.map((l) => [l.id, l]));
-	const emas = tickets.filter((t) => t.ema).toSorted((a, b) => (b.ema_at ?? 0) - (a.ema_at ?? 0));
+	const emas = all.filter((t) => t.ema).toSorted((a, b) => (b.ema_at ?? 0) - (a.ema_at ?? 0));
+	const tickets = all.filter((t) => !t.guest);
 	return layout(
 		"管理",
 		`<h1>電脳初詣 <small>社務所 / ADMIN</small></h1>
