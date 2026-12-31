@@ -20,6 +20,8 @@ pnpm test
 pnpm deploy   # D1 は自動作成
 ```
 
+公開URLは独自ドメイン `https://nenga27.taiseiue.jp`（`cloudflare.config.ts` の `domains`、デプロイ時に DNS と証明書が自動で設定されます）。配布済みのURLのために workers.dev も有効のままにしています。
+
 `/admin` は Cloudflare Access で保護します。
 
 1. Zero Trust > Access > Applications で Self-hosted アプリを作成し、`<ドメイン>/admin` を保護する（`/ticket` は公開のまま）

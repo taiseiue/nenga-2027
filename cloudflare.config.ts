@@ -2,8 +2,13 @@ import { bindings, defineConfig, exports } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig(({ mode }) => ({
+	// taiseiue.jp のゾーンがあるアカウント（ログイン中のアカウントが複数あるため明示）
+	accountId: "ff732382e7bbd30b3cb572bd1f9847b9",
 	worker: {
 		name: "nenga-2027",
+		domains: ["nenga27.taiseiue.jp"],
+		// 配布済みの workers.dev の御札URLも使えるよう残す（domains を書くと既定で無効になる）
+		workersDev: true,
 		compatibilityDate: "2026-12-17",
 		entrypoint,
 		exports: {
