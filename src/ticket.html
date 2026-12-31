@@ -191,19 +191,6 @@
 				color: #fff;
 				text-shadow: 0 0 18px var(--red);
 			}
-			dl {
-				display: grid;
-				grid-template-columns: auto 1fr;
-				gap: 4px 12px;
-				margin: 8px 0 0;
-				font-size: 14px;
-			}
-			dt {
-				color: var(--cy);
-			}
-			dd {
-				margin: 0;
-			}
 			#omamori {
 				width: 150px;
 				height: 225px;
@@ -410,7 +397,6 @@
 					<div>
 						<p class="kicker">電脳御神籤</p>
 						<div id="fortune"></div>
-						<dl id="fortuneList"></dl>
 					</div>
 					<canvas id="omamori" role="img"></canvas>
 				</div>
@@ -595,21 +581,6 @@
 									? "末吉"
 									: "凶";
 			})();
-			const fortuneLines = Object.entries({
-				願望: [
-					"思うままに叶う",
-					"焦らず待てば叶う",
-					"他人の力を借りて叶う",
-					"初めは難しけれど後に叶う",
-				],
-				待人: ["来る。便りあり", "遅れて来る", "音信あり", "来ずとも便りあり"],
-				失物: ["出る。下の方にあり", "高き所から出る", "身近な所にあり", "遅れて出る"],
-				学問: ["励めば成就", "基礎を固めよ", "努力すれば実る", "安心して勉学せよ"],
-				商売: ["利益あり", "急がば回れ", "新しき縁が益をもたらす", "売買ともに吉"],
-				恋愛: ["誠意をもって吉", "焦らずに待て", "縁あり。近くを見よ", "待てば良し"],
-				健康: ["養生せよ", "睡眠を大切に。快方へ", "歩けば吉", "心配なし"],
-				旅行: ["行ってよし", "近き所は吉", "急ぐ旅は控えよ", "連れあれば吉"],
-			}).map(([k, v]) => [k, pick(RO, v)]);
 
 			// ───────── GLSL ─────────
 			const COMMON = `#version 300 es
@@ -2197,15 +2168,6 @@ void main(){
 					pulse = 0;
 					pulsePos = [0.5, 0.5];
 					setTimeout(() => decode($("fortune"), fortune, 1600), 600);
-					$("fortuneList").replaceChildren(
-						...fortuneLines.flatMap(([k, v]) => {
-							const dt = document.createElement("dt"),
-								dd = document.createElement("dd");
-							dt.textContent = k;
-							decode(dd, v, 1800 + Math.random() * 1200);
-							return [dt, dd];
-						}),
-					);
 					drawOmamori($("omamori"));
 					if (T.lot) {
 						$("lot").hidden = false;
