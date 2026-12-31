@@ -140,21 +140,6 @@
 				padding: 4px 0 4px 14px;
 				margin: 14px 0 18px;
 			}
-			.tags {
-				display: flex;
-				flex-wrap: wrap;
-				gap: 6px;
-				padding: 0;
-				margin: 0;
-				list-style: none;
-			}
-			.tags li {
-				font: 12px var(--mono);
-				border: 1px solid rgba(95, 246, 255, 0.4);
-				color: var(--cy);
-				padding: 2px 8px;
-				border-radius: 99px;
-			}
 			button,
 			.btn {
 				font: 600 16px var(--min);
@@ -412,8 +397,6 @@
 				<p class="kicker" id="deityNo"></p>
 				<h2 id="deityName"></h2>
 				<p class="kana" id="deityKana"></p>
-				<p class="kana" id="deityMusic"></p>
-				<ul class="tags" id="benefits"></ul>
 				<div class="message" id="message"></div>
 				<button id="btnOracle">御神体に触れる</button>
 			</section>
@@ -1908,14 +1891,13 @@ void main(){
 					["イ", 9],
 					["ロ", 11],
 				];
-				const [scaleName, scale] = pick(AR, SCALES),
-					[keyName, key] = pick(AR, KEYS),
+				const [, scale] = pick(AR, SCALES),
+					[, key] = pick(AR, KEYS),
 					beat = 7 + AR() * 6, // 和音が移ろう間隔(秒)
 					bellRatio = pick(AR, [1.41, 2.0, 2.76, 3.5, 4.2]),
 					bellDensity = 0.25 + AR() * 0.5,
 					brightness = 300 + AR() * 900,
 					prog = Array.from({ length: 4 }, () => Math.floor(AR() * scale.length));
-				const label = `御神楽 ── ${scaleName}・${keyName}調`;
 				const root = 38 + key; // 低いドローンの基音(MIDI)
 				const note = (deg, oct = 0) =>
 					root +
@@ -2119,10 +2101,8 @@ void main(){
 					if (document.hidden) ctx.suspend();
 					else ctx.resume();
 				});
-				$("deityMusic").textContent = label;
 				$("btnSound").setAttribute("aria-pressed", "false");
 				return {
-					label,
 					stage: mix,
 					// 柏手: 短いノイズを帯域通過、残響多め
 					clap() {
@@ -2207,14 +2187,9 @@ void main(){
 				if (next === "explore") show("explore");
 				if (next === "shrine") {
 					show("shrine");
-					decode($("deityNo"), `八百万ノ神 ── 第${kanjiNum(deityNo)}柱`, 1000);
+					decode($("deityNo"), `第${kanjiNum(deityNo)}柱`, 1000);
 					decode($("deityName"), god.title, 1200);
 					decode($("deityKana"), god.kana, 1400);
-					$("benefits").replaceChildren(
-						...god.benefits.map((b) =>
-							Object.assign(document.createElement("li"), { textContent: b }),
-						),
-					);
 					decode($("message"), T.message || "あけましておめでとうございます。", 2400);
 				}
 				if (next === "oracle") {
