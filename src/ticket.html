@@ -2122,7 +2122,7 @@ void main(){
 					if (v && !ctx) init();
 					if (!ctx) return;
 					if (v) ctx.resume();
-					master.gain.setTargetAtTime(v ? 0.55 : 0, ctx.currentTime, 0.6);
+					master.gain.setTargetAtTime(v ? 0.22 : 0, ctx.currentTime, 0.6);
 					if (v) mix();
 				}
 				// 自動再生できないので、最初の操作で鳴らし始める（OFF を選んだ人は鳴らさない）
