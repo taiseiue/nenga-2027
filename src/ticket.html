@@ -614,7 +614,7 @@ uniform float uTime;
 uniform vec2 uRes,uLook; uniform sampler2D uHeat; uniform vec4 uOrb[16],uStepAt[8]; uniform float uTouch,uKnots,uMine,uEmas,uEmaMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
 uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC; uniform sampler2D uSky,uClock; uniform float uStarAge,uArrow; uniform vec4 uLamp[4];
 in vec2 vUv; out vec4 o;
-float gGlow;
+float gGlow,gLamp; // 光の溜まり: 神々の色と、灯籠の橙
 float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
 float sdCylY(vec3 p,float r,float h){vec2 d=abs(vec2(length(p.xz),p.y))-vec2(r,h);return min(max(d.x,d.y),0.)+length(max(d,0.));}
 float sdTorus(vec3 p,vec2 t){return length(vec2(length(p.xz)-t.x,p.y))-t.y;}
@@ -689,7 +689,7 @@ vec2 hall(vec3 p){
  U(min(min(sdBox(lq-vec3(0,.15,0),vec3(.45,.15,.45)),sdCylY(lq-vec3(0,.9,0),.13,.65)),
    min(sdBox(lq-vec3(0,2.55,0),vec3(.6,.1,.6))-.03,sdBox(lq-vec3(0,1.62,0),vec3(.42,.08,.42)))),7.);
  float fire=sdBox(lq-vec3(0,2.05,0),vec3(.3,.34,.3));
- gGlow+=.0004/(.004+fire*fire);
+ gLamp+=.0004/(.004+fire*fire);
  U(fire,11.);
  #undef U
  r.x=max(r.x,p.y-hallCut());
@@ -726,20 +726,36 @@ vec2 shinboku(vec3 p){
  return r;
 }
 // 絵馬掛け: 奉納された絵馬の数(uEmas)だけ板が掛かる。自分の一枚(uEmaMine)は光る。文字は描かない
-// 参道の灯籠: 道の両脇に7基ずつ。誰かが近づくと灯り、しばらくすると消える（明るさは uLamp、JS が決める）
-float lampLv(int i){return uLamp[i/4][i%4];}
-vec2 lampPos(int i){return vec2(i<7?-2.6:2.6,uDeityZ-2.-4.*float(i%7));}
+// 参道の灯籠: 御神体の手前から入口の参道まで、道の両脇に4mおきに並ぶ。
+// 境内の14基（k<7）は JS が決める明るさ uLamp、それより入口側は通り過ぎたものから灯る。
+const vec3 LAMP=vec3(1.,.42,.1); // 灯の色（社殿脇の2基も同じ）
+float lampK(float z){return max(floor((uDeityZ-2.-z)/4.+.5),0.);}
+float lampZ(float k){return uDeityZ-2.-4.*k;}
+float lampLv(float k,float side){
+ if(k<6.5){int i=int(side*7.+k); return uLamp[i/4][i%4];}
+ float dz=uCamZ-lampZ(k);
+ return smoothstep(-9.,-8.,dz)*(1.-smoothstep(16.,26.,dz)); // 進む先 8m に入ると灯る
+}
+// 近くの灯籠（前後1基ずつ・左右）が地面や水面を照らす光
+vec3 lampLight(vec2 xz,float k){
+ vec3 c=vec3(0); float k0=lampK(xz.y);
+ for(int j=-1;j<=1;j++) for(int sd=0;sd<2;sd++){
+  float kk=k0+float(j); if(kk<0.) continue;
+  float lv=lampLv(kk,float(sd)); if(lv<.01) continue;
+  vec2 d=xz-vec2(sd==0?-2.6:2.6,lampZ(kk)); c+=LAMP*lv*k/(1.+dot(d,d)*1.5);
+ }
+ return c;
+}
 vec2 touro(vec3 p){
- float k=clamp(floor((uDeityZ-2.-p.z)/4.+.5),0.,6.);
- vec3 q=vec3(abs(p.x)-2.6,p.y,p.z-(uDeityZ-2.-4.*k));
+ float k=lampK(p.z);
+ vec3 q=vec3(abs(p.x)-2.6,p.y,p.z-lampZ(k));
  float bd=sdBox(q-vec3(0,1.1,0),vec3(.7,1.2,.7)); if(bd>.4) return vec2(bd,0.);
  vec2 r=vec2(min(min(sdBox(q-vec3(0,.12,0),vec3(.32,.12,.32)),sdCylY(q-vec3(0,.75,0),.09,.55)),
    min(sdBox(q-vec3(0,2.1,0),vec3(.45,.07,.45))-.03,sdBox(q-vec3(0,1.32,0),vec3(.3,.06,.3)))),7.);
- float lv=lampLv(int((p.x<0.?0.:7.)+k));
+ float lv=lampLv(k,p.x<0.?0.:1.);
  float fire=sdBox(q-vec3(0,1.7,0),vec3(.22,.26,.22));
- gGlow+=lv*.0003/(.004+fire*fire);
+ gLamp+=lv*.0003/(.004+fire*fire);
  if(fire<r.x) r=vec2(fire,17.+lv*.99); // 火袋: 材質番号の小数部に明るさを載せる
- r.x=max(r.x,p.y-hallCut());
  return r;
 }
 vec2 emakake(vec3 p){
@@ -793,8 +809,9 @@ vec2 map(vec3 p){
    gGlow+=.0008/(.001+rr*rr);
    if(rr<r.x) r=vec2(rr,6.);
   }
-  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; hh=shinboku(p); if(hh.x<r.x) r=hh; hh=emakake(p); if(hh.x<r.x) r=hh; hh=touro(p); if(hh.x<r.x) r=hh; }
+  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; hh=shinboku(p); if(hh.x<r.x) r=hh; hh=emakake(p); if(hh.x<r.x) r=hh; }
  }
+ vec2 tr=touro(p); if(tr.x<r.x) r=tr;
  return r;
 }
 vec3 normal(vec3 p){vec2 e=vec2(.002,-.002);
@@ -850,7 +867,7 @@ vec3 stars(vec3 rd){
 // 視線1本ぶんの景色（空・社殿・時計・オーブ）。水面の反射でももう一度呼ぶ。
 vec3 trace(vec3 ro,vec3 rd,float steps,out float tHit){
  vec3 skyc=sky(rd);
- gGlow=0.;
+ gGlow=0.; gLamp=0.;
  float t=.05,n=0.; vec2 h=vec2(0);
  for(int i=0;i<160;i++){
   if(float(i)>=steps) break;
@@ -858,7 +875,7 @@ vec3 trace(vec3 ro,vec3 rd,float steps,out float tHit){
   if(h.x<.001*t||t>90.) break;
   t+=h.x*.75; n++;
  }
- float glow=gGlow;
+ float glow=gGlow, lglow=gLamp;
  vec3 col=skyc+stars(rd);
  if(t<90.){
   vec3 p=ro+rd*t, nn=normal(p);
@@ -882,9 +899,7 @@ vec3 trace(vec3 ro,vec3 rd,float steps,out float tHit){
     col+=uColC*ht*(1.5*fl+wave*2.5)+vec3(1,.92,.8)*ht*ht*(.35+line*1.5+wave);
    }
    // 灯った灯籠が足元を照らす
-   if(uBuild>.5) for(int i=0;i<14;i++){ float lv=lampLv(i); if(lv<.01) continue;
-    vec2 d=p.xz-lampPos(i); col+=vec3(1.,.55,.22)*lv*.9/(1.+dot(d,d)*1.5);
-   }
+   col+=lampLight(p.xz,.9);
    // 一歩ごとの波紋（自分と他の参拝者）
    if(uShrine>.5) for(int i=0;i<8;i++){
     vec4 sa=uStepAt[i]; float age=uTime-sa.z; if(sa.w<=0.||age<0.||age>3.) continue;
@@ -908,17 +923,17 @@ vec3 trace(vec3 ro,vec3 rd,float steps,out float tHit){
    col+=uColB*.25*smoothstep(.44,.5,abs(fract(p.x*3.)-.5));
   }
   else if(m<10.5) col=vec3(1.,.74,.3)*(.25+.9*dif)+vec3(1,.8,.4)*fre;
-  else if(m<11.5) col=vec3(1.,.62,.28)*3.;
+  else if(m<11.5) col=LAMP*1.4;
   else if(m<12.5) col=vec3(.78,.66,.42)*(.3+.7*dif)*(.85+.15*sin(p.x*40.+p.y*25.));
   else if(m<13.5) col=vec3(.1,.06,.045)*(.3+.9*dif)+uColB*fre*.6;
   else if(m<15.5) col=uColC*2.2+vec3(.6);
   else if(m<16.5) col=vec3(.78,.58,.33)*(.35+.8*dif)+uColB*fre*.4;
-  else { float lv=clamp(m-17.,0.,1.), fl=.8+.2*noise(vec3(p.xy*5.,uTime*9.)); col=mix(vec3(.16,.1,.07)*(.4+.6*dif),vec3(1.,.62,.28)*3.2*fl,lv); }
+  else { float lv=clamp(m-17.,0.,1.), fl=.8+.2*noise(vec3(p.xy*5.,uTime*9.)); col=mix(vec3(.16,.1,.07)*(.4+.6*dif),LAMP*1.4*fl,lv); }
   if(p.z>uDeityZ+1.2){ float e=p.y-hallCut(); if(e>-.12&&uBuild<1.) col+=uColB*3.*smoothstep(-.12,0.,e); }
   if(uShrine>.01&&m<3.5){ vec3 lp=vec3(0,1.9,uDeityZ)-p; col+=uColC*uShrine*clamp(dot(nn,normalize(lp)),0.,1.)*3./(1.+dot(lp,lp)*.15); }
   col=mix(col,skyc,1.-exp(-t*.03));
  }
- col+=glow*uColC*.35+n/uSteps*.12*uColB;
+ col+=glow*uColC*.35+lglow*LAMP*.5+n/uSteps*.12*uColB;
  tHit=t;
  // 境内の時計: 社殿の右手の空で半透明の地球が回り、その手前にパタパタ時計が参拝位置を向いて浮かぶ
  {
@@ -1004,9 +1019,7 @@ void main(){
   col=mix(under,refl,clamp(fre+.12,0.,1.));
   col+=uColC*pow(max(dot(rr,normalize(vec3(0,1.9,uDeityZ)-pw)),0.),400.)*uShrine*2.; // 御神体の光のきらめき
   // 灯籠の火が水面に落とす光だまり
-  if(uBuild>.5) for(int i=0;i<14;i++){ float lv=lampLv(i); if(lv<.01) continue;
-   vec2 d=pw.xz-lampPos(i); col+=vec3(1.,.55,.22)*lv*.22/(1.+dot(d,d)*.9);
-  }
+  col+=lampLight(pw.xz,.25);
   // 参道の矢印: 水面に光る「く」の字が奥へ向かって順に灯る。押すと鳥居をくぐる
   if(uArrow>.01){
    float az=pw.z-uCamZ;
