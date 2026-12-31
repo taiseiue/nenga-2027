@@ -2173,9 +2173,7 @@ void main(){
 						$("lot").hidden = false;
 						$("lot").classList.toggle("win", !!T.lot.win);
 						setTimeout(() => decode($("lotState"), T.lot.win ? "当 選" : "は ず れ", 1500), 2200);
-						$("lotName").textContent = T.lot.win
-							? `「${T.lot.name}」── 御神籤に福が宿りました。`
-							: `「${T.lot.name}」── されど、縁は巡る。`;
+						$("lotName").textContent = T.lot.win ? T.lot.name : "";
 						const url = T.lot.win && T.lot.url && /^https?:\/\//.test(T.lot.url) ? T.lot.url : null;
 						$("giftLink").hidden = !url;
 						if (url) $("giftLink").href = url;
