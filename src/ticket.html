@@ -214,14 +214,8 @@
 				height: 225px;
 				filter: drop-shadow(0 0 14px rgba(95, 246, 255, 0.35));
 			}
-			#lot {
-				margin-top: 18px;
-				padding-top: 14px;
-				border-top: 1px dashed rgba(255, 255, 255, 0.2);
-			}
-			#lot.win #lotState {
-				color: #ffd76a;
-				text-shadow: 0 0 12px #ffb000;
+			.btn[hidden] {
+				display: none;
 			}
 			.row {
 				display: flex;
@@ -419,17 +413,11 @@
 					</div>
 					<canvas id="omamori" role="img"></canvas>
 				</div>
-				<div id="lot" hidden>
-					<p class="kicker">お年玉くじ</p>
-					<h2 id="lotState"></h2>
-					<p id="lotName" class="sub"></p>
-					<a id="giftLink" class="btn" target="_blank" rel="noopener noreferrer" hidden
-						>ギフト券を受け取る</a
-					>
-				</div>
 				<div class="row">
-					<button class="ghost" id="btnEma">送り主へ絵馬を書く</button
-					><button class="ghost" id="btnExplore">社殿を探索する</button>
+					<button class="ghost" id="btnEma">絵馬を書く</button
+					><a id="giftLink" class="btn" target="_blank" rel="noopener noreferrer" hidden
+						>おまけを受け取る</a
+					><button class="ghost" id="btnExplore">探索する</button>
 				</div>
 			</section>
 		</div>
@@ -1594,9 +1582,6 @@ void main(){
 				emaNear = false;
 			const graphemes = (s) =>
 				[...new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(s)].length;
-			function emaLabel() {
-				$("btnEma").textContent = emaBody ? "絵馬を書き直す" : "送り主へ絵馬を書く";
-			}
 			function openEma() {
 				const d = $("emaDialog");
 				if (d.open) return;
@@ -1628,7 +1613,6 @@ void main(){
 					emaCount = k.count;
 					emaMine = k.mine;
 					emaBody = k.body;
-					emaLabel();
 					$("emaDialog").close();
 					touch = 0.6;
 					S.flash = 0.3;
@@ -1642,7 +1626,6 @@ void main(){
 				}
 			});
 			$("btnEma").onclick = openEma;
-			emaLabel();
 			function nearEmaRack() {
 				const z = Math.max(-7.4, Math.min(-3.6, camZ - anchorZ));
 				return Math.hypot(camX - 7.5, camZ - anchorZ - z) < 1.6;
@@ -2203,15 +2186,10 @@ void main(){
 					setTimeout(() => decode($("fortune"), fortune, 1600), 600);
 					decode($("message"), T.message || "あけましておめでとうございます。", 2400);
 					drawOmamori($("omamori"));
-					if (T.lot) {
-						$("lot").hidden = false;
-						$("lot").classList.toggle("win", !!T.lot.win);
-						setTimeout(() => decode($("lotState"), T.lot.win ? "当 選" : "は ず れ", 1500), 2200);
-						$("lotName").textContent = T.lot.win ? T.lot.name : "";
-						const url = T.lot.win && T.lot.url && /^https?:\/\//.test(T.lot.url) ? T.lot.url : null;
-						$("giftLink").hidden = !url;
-						if (url) $("giftLink").href = url;
-					}
+					// 当たりのときだけ「おまけを受け取る」が出る（はずれは何も言わない）
+					const url = T.lot?.win && T.lot.url && /^https?:\/\//.test(T.lot.url) ? T.lot.url : null;
+					$("giftLink").hidden = !url;
+					if (url) $("giftLink").href = url;
 				}
 			}
 			function drawOmamori(cv) {
