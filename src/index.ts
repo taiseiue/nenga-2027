@@ -378,6 +378,14 @@ function page(data: object, headers: Record<string, string> = {}): Response {
 // 御札なしの参拝。参拝者の ID は Cookie に入れ、同じ端末ならまた同じ神に会える。
 // 行を作るのは星・みくじ・絵馬を残すとき（POST /guest）だけなので、見に来ただけでは D1 に何も書かない。
 const GUEST_COOKIE = "nenga_guest";
+// 御札なしの人へのひとこと。ID で選ぶので同じ人にはいつも同じ言葉。
+const GUEST_MESSAGES = [
+	"あけましておめでとうございます。\nようこそお参りくださいました。今年があなたにとってよい一年になりますように。",
+	"謹んで新春のお慶びを申し上げます。\nここで会えたのも何かのご縁。あなたの一年が穏やかでありますように。",
+	"あけましておめでとうございます。\n見知らぬあなたにも、福がたくさん届きますように。",
+	"新年あけましておめでとうございます。\n寒い日が続きますが、どうぞお体に気をつけて。いい一年にしましょう。",
+	"あけましておめでとうございます。\n遠いところからのお参り、ありがとうございます。今年もたくさん笑えますように。",
+];
 const guestId = (req: Request) =>
 	/(?:^|;\s*)nenga_guest=(\d{1,20})(?:;|$)/.exec(req.headers.get("cookie") ?? "")?.[1] ?? null;
 
@@ -391,7 +399,14 @@ async function visit(req: Request): Promise<Response> {
 	}
 	id ??= snowflake();
 	return page(
-		{ id, guest: true, recipient: "", message: "", lot: null, ...(await shared(id)) },
+		{
+			id,
+			guest: true,
+			recipient: "",
+			message: GUEST_MESSAGES[Number(BigInt(id) % BigInt(GUEST_MESSAGES.length))],
+			lot: null,
+			...(await shared(id)),
+		},
 		{
 			"set-cookie": `${GUEST_COOKIE}=${id}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`,
 			"cache-control": "private, no-store",
