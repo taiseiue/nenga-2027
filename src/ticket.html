@@ -651,7 +651,7 @@ uniform float uTime;
 				COMMON +
 				`
 uniform vec2 uRes,uLook; uniform sampler2D uHeat; uniform vec4 uOrb[16],uStepAt[8]; uniform float uTouch,uKnots,uMine,uEmas,uEmaMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
-uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC; uniform sampler2D uSky; uniform float uStarAge;
+uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC; uniform sampler2D uSky,uClock; uniform float uStarAge;
 in vec2 vUv; out vec4 o;
 float gGlow;
 float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
@@ -946,6 +946,32 @@ void main(){
   col=mix(col,skyc,1.-exp(-t*.03));
  }
  col+=glow*uColC*.35+n/uSteps*.12*uColB;
+ // 境内の時計: 社殿の右手の空で半透明の地球が回り、その手前にパタパタ時計が参拝位置を向いて浮かぶ
+ {
+  float th=t<90.?t:1e3;
+  // 参拝位置から見て右39°・上8°: 16:9 の画面でも鳥居の柱と画面端の間に収まる
+  vec3 C=vec3(13.8,4.3,uDeityZ+8.8); const float R=2.6;
+  vec3 V=normalize(vec3(-13.8,0,-16.3)), X=cross(vec3(0,1,0),-V), P=C+V*(R+.6);
+  vec3 oc=ro-C; float b=dot(oc,rd), h=b*b-dot(oc,oc)+R*R;
+  if(h>0.){
+   h=sqrt(h);
+   for(int k=0;k<2;k++){ // 奥の面 → 手前の面の順に重ねる
+    float ts=-b+(k==0?h:-h);
+    if(ts<0.||ts>th) continue;
+    vec3 q=(ro+rd*ts-C)/R; q.yz*=rot(.4); q.xz*=rot(uTime*.12);
+    float land=smoothstep(.49,.52,fbm(q*1.8+11.));
+    vec3 pink=vec3(1.,.45,.86);
+    if(k==0) col=mix(col,vec3(.92,.88,.95),land*.3);
+    else col=mix(mix(col,vec3(.9,.92,.96),.07),pink,land*.88);
+   }
+  }
+  float dv=dot(rd,V), tp=dot(P-ro,V)/dv;
+  if(dv<0.&&tp>0.&&tp<th){
+   vec3 q=ro+rd*tp-P;
+   vec2 cu=vec2(dot(q,X)/5.6+.5,.5-q.y/1.4);
+   if(cu==clamp(cu,0.,1.)){ vec4 k=texture(uClock,cu); col=mix(col,k.rgb,k.a); }
+  }
+ }
  // 同時参拝者のオーブ: 視線との最近接距離で光らせる（遮蔽物の奥は描かない）
  float th=t<90.?t:1e3;
  for(int i=0;i<16;i++){
@@ -1460,6 +1486,80 @@ void main(){
 					// 星にならなくても参拝はできる
 				}
 			}
+			// 境内の時計: JST の 時:分:秒:百分の一秒 をパタパタ（フラップ式）でめくる
+			const clock = (() => {
+				const cv = document.createElement("canvas");
+				cv.width = 1024;
+				cv.height = 256;
+				const c = cv.getContext("2d"),
+					W = 100,
+					H = 176,
+					Y = 40,
+					old = Array(8).fill(""),
+					cur = Array(8).fill(""),
+					at = Array(8).fill(-9),
+					// めくれる時間(秒)。百分の一秒の桁は速すぎるのでめくらない
+					FLIP = [0.22, 0.22, 0.22, 0.22, 0.2, 0.16, 0.06, 0];
+				const xs = [];
+				for (let i = 0, x = 28; i < 8; i++) {
+					xs.push(x);
+					x += W + (i % 2 ? 48 : 6);
+				}
+				let tex = null;
+				function half(ch, x, top, sy) {
+					c.save();
+					c.translate(x, Y + H / 2);
+					c.scale(1, Math.max(sy, 0.001));
+					c.beginPath();
+					c.rect(0, top ? -H / 2 : 0, W, H / 2);
+					c.clip();
+					c.fillStyle = "#e6e9ee";
+					c.beginPath();
+					c.roundRect(0, -H / 2, W, H, 8);
+					c.fill();
+					c.fillStyle = "#333";
+					c.fillText(ch, W / 2, 6);
+					c.fillStyle = `rgba(0,0,0,${0.25 * (1 - sy)})`; // 倒れかけの板は暗く
+					c.fillRect(0, -H / 2, W, H);
+					c.restore();
+				}
+				return function draw(time) {
+					const d = new Date(Date.now() + 9 * 3600e3),
+						s = [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds() / 10]
+							.map((n) => String(Math.floor(n)).padStart(2, "0"))
+							.join("");
+					c.clearRect(0, 0, cv.width, cv.height);
+					c.fillStyle = "rgba(233,236,240,.55)";
+					c.fillRect(0, 20, cv.width, 216);
+					c.font = `bold 150px "Helvetica Neue", Arial, sans-serif`;
+					c.textAlign = "center";
+					c.textBaseline = "middle";
+					for (let i = 0; i < 8; i++) {
+						if (s[i] !== cur[i]) {
+							old[i] = cur[i];
+							cur[i] = s[i];
+							at[i] = time;
+						}
+						const p = FLIP[i] ? Math.min(1, (time - at[i]) / FLIP[i]) : 1,
+							x = xs[i];
+						// 上半分は新しい数字、下半分は古い数字。その上を板が一枚倒れてくる
+						half(cur[i], x, true, 1);
+						half(p < 1 ? old[i] : cur[i], x, false, 1);
+						if (p < 0.5) half(old[i], x, true, Math.cos(p * Math.PI));
+						else if (p < 1) half(cur[i], x, false, -Math.cos(p * Math.PI));
+						c.fillStyle = "rgba(0,0,0,.35)";
+						c.fillRect(x, Y + H / 2 - 1.5, W, 3); // 板の継ぎ目
+						if (i % 2 && i < 7) {
+							c.fillStyle = "#333";
+							c.fillText(":", x + W + 24, Y + H / 2 - 4);
+						}
+					}
+					if (!tex) tex = texture(cv.width, cv.height);
+					gl.bindTexture(gl.TEXTURE_2D, tex);
+					gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+					return tex;
+				};
+			})();
 			// 絵馬: 送り主へのお返事。神託画面のボタンか、探索中に絵馬掛けへ近づくと書ける
 			let emaCount = T.ema?.count ?? 0,
 				emaMine = T.ema?.mine ?? null,
@@ -1646,6 +1746,7 @@ void main(){
 					"uStepAt[0]": stepBuf,
 					uHeat: heatTex(),
 					uSky: skyTex(),
+					uClock: clock(time),
 					uStarAge: time - starBorn,
 					uTouch: touch,
 					uKnots: knotCount,
