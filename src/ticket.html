@@ -199,7 +199,7 @@
 				.oracle {
 					grid-template-columns: 1fr;
 				}
-				#omamori {
+				.mamori {
 					justify-self: center;
 				}
 			}
@@ -213,6 +213,17 @@
 				width: 150px;
 				height: 225px;
 				filter: drop-shadow(0 0 14px rgba(95, 246, 255, 0.35));
+				cursor: pointer;
+			}
+			.mamori {
+				margin: 0;
+				display: grid;
+				justify-items: center;
+				gap: 8px;
+			}
+			#btnTake {
+				padding: 6px 12px;
+				font-size: 12px;
 			}
 			.btn[hidden] {
 				display: none;
@@ -411,7 +422,10 @@
 						<div id="fortune"></div>
 						<div class="message" id="message"></div>
 					</div>
-					<canvas id="omamori" role="img"></canvas>
+					<figure class="mamori">
+						<canvas id="omamori" role="img"></canvas>
+						<button class="ghost" id="btnTake">お守りを持ち帰る</button>
+					</figure>
 				</div>
 				<div class="row">
 					<button class="ghost" id="btnEma">絵馬を書く</button
@@ -2264,19 +2278,21 @@ void main(){
 				}
 			}
 			function drawOmamori(cv) {
-				const RM = mulberry32(cyrb53(T.id + ":omamori")),
-					w = 200,
-					h = 300;
-				cv.width = w * 2;
-				cv.height = h * 2;
+				cv.width = 400;
+				cv.height = 600;
 				const c = cv.getContext("2d");
 				c.scale(2, 2);
+				paintOmamori(c);
+				cv.setAttribute("aria-label", `御守「${god.benefits[0]}守」`);
+			}
+			// 200×300 の座標で御守を描く（画面の小さい御守と、持ち帰る待ち受け画像で共用）
+			function paintOmamori(c) {
+				const RM = mulberry32(cyrb53(T.id + ":omamori"));
 				const hh = Math.floor(RM() * 360),
 					body = `hsl(${hh} 70% 30%)`,
 					light = `hsl(${hh} 90% 72% / .35)`,
 					gold = "#e8c46a";
 				const name = god.benefits[0] + "守";
-				cv.setAttribute("aria-label", `御守「${name}」`);
 				c.save();
 				c.beginPath();
 				c.moveTo(30, 62);
@@ -2366,6 +2382,109 @@ void main(){
 				c.font = "600 9px sans-serif";
 				c.fillText("電脳神社", 100, 275);
 			}
+
+			// お守りを持ち帰る: スマホの待ち受けにできる縦長の画像。上は時計のために空けておく。
+			function wallpaper() {
+				const W = 1080,
+					H = 2340,
+					cv = document.createElement("canvas");
+				cv.width = W;
+				cv.height = H;
+				const c = cv.getContext("2d"),
+					rgb = (v, a = 1) => `rgb(${v.map((x) => Math.round(x * 255)).join(" ")} / ${a})`;
+				// 夜空: 神の色が底からにじむ
+				const sky = c.createLinearGradient(0, 0, 0, H);
+				sky.addColorStop(0, "#05030a");
+				sky.addColorStop(0.55, "#0b0616");
+				sky.addColorStop(1, rgb(god.colA.map((x) => x * 0.35)));
+				c.fillStyle = sky;
+				c.fillRect(0, 0, W, H);
+				const glow = c.createRadialGradient(W / 2, 1240, 40, W / 2, 1240, 760);
+				glow.addColorStop(0, rgb(god.colC, 0.28));
+				glow.addColorStop(1, rgb(god.colC, 0));
+				c.fillStyle = glow;
+				c.fillRect(0, 0, W, H);
+				// 星（シード付きなので同じ人はいつも同じ星空）
+				const RS = mulberry32(cyrb53(T.id + ":wallpaper"));
+				for (let i = 0; i < 420; i++) {
+					const x = RS() * W,
+						y = RS() * H * 0.85,
+						r = RS() ** 6 * 3.2 + 0.6;
+					c.fillStyle =
+						RS() < 0.12 ? rgb(god.colB, 0.9) : `rgb(255 255 255 / ${0.25 + RS() * 0.6})`;
+					c.beginPath();
+					c.arc(x, y, r, 0, 7);
+					c.fill();
+				}
+				// 水面と映り込み（御守の下端 y=1590 が水際）
+				const WL = 1590;
+				c.fillStyle = rgb(
+					god.colA.map((x) => x * 0.25),
+					0.35,
+				);
+				c.fillRect(0, WL, W, H - WL);
+				c.save();
+				c.globalAlpha = 0.22;
+				c.translate(W / 2 - 300, WL + 292 * 0.9);
+				c.scale(3, -0.9);
+				paintOmamori(c);
+				c.restore();
+				for (let i = 0; i < 26; i++) {
+					const y = WL + 6 + i * i * 1.1,
+						w = 120 + RS() * 520;
+					c.fillStyle = `rgb(255 255 255 / ${0.1 * (1 - i / 26)})`;
+					c.fillRect(W / 2 - w / 2 + (RS() - 0.5) * 200, y, w, 2);
+				}
+				// 御守
+				c.save();
+				c.shadowColor = rgb(god.colC, 0.8);
+				c.shadowBlur = 90;
+				c.translate(W / 2 - 300, WL - 292 * 3);
+				c.scale(3, 3);
+				paintOmamori(c);
+				c.restore();
+				// 神の名
+				c.textAlign = "center";
+				c.textBaseline = "alphabetic";
+				c.fillStyle = "rgb(255 255 255 / .55)";
+				c.font = `400 34px "Yu Mincho","Hiragino Mincho ProN",serif`;
+				c.fillText(`第${kanjiNum(deityNo)}柱`, W / 2, 1990);
+				c.fillStyle = "#fff";
+				c.shadowColor = rgb(god.colA);
+				c.shadowBlur = 30;
+				c.font = `600 84px "Yu Mincho","Hiragino Mincho ProN",serif`;
+				c.fillText(god.title, W / 2, 2100);
+				c.shadowBlur = 0;
+				c.fillStyle = "rgb(255 255 255 / .6)";
+				c.font = `400 32px "Yu Mincho","Hiragino Mincho ProN",serif`;
+				c.fillText(god.kana, W / 2, 2160);
+				c.fillStyle = "rgb(255 255 255 / .35)";
+				c.font = `400 24px ui-monospace,Menlo,monospace`;
+				c.fillText(`電脳初詣 二〇二七 · ${fortune} · SEED 0x${seedHex}`, W / 2, 2270);
+				return cv;
+			}
+			async function takeHome() {
+				const blob = await new Promise((r) => wallpaper().toBlob(r, "image/png"));
+				if (!blob) return;
+				const file = new File([blob], `omamori-${deityNo}.png`, { type: "image/png" });
+				// スマホは共有シートから「画像を保存」できる。PC はそのままダウンロード。
+				if (navigator.canShare?.({ files: [file] })) {
+					try {
+						await navigator.share({ files: [file] });
+					} catch {
+						// 閉じられただけ
+					}
+					return;
+				}
+				const a = document.createElement("a");
+				a.href = URL.createObjectURL(blob);
+				a.download = file.name;
+				a.click();
+				setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+				toast("お守りを持ち帰りました");
+			}
+			$("btnTake").onclick = takeHome;
+			$("omamori").onclick = takeHome;
 
 			// 探索: 社殿・御神体・灯籠・鳥居の柱にぶつかる（ponytail: 箱と円の近似。SDFをCPUで評価するほどではない）
 			const keys = new Set();
