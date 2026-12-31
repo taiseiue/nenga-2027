@@ -384,7 +384,6 @@
 				<p class="kicker" id="deityNo"></p>
 				<h2 id="deityName"></h2>
 				<p class="kana" id="deityKana"></p>
-				<div class="message" id="message"></div>
 				<button id="btnOracle">おみくじを引く</button>
 			</section>
 			<div id="reticle" hidden></div>
@@ -397,6 +396,7 @@
 					<div>
 						<p class="kicker">電脳御神籤</p>
 						<div id="fortune"></div>
+						<div class="message" id="message"></div>
 					</div>
 					<canvas id="omamori" role="img"></canvas>
 				</div>
@@ -2161,13 +2161,13 @@ void main(){
 					decode($("deityNo"), `第${kanjiNum(deityNo)}柱`, 1000);
 					decode($("deityName"), god.title, 1200);
 					decode($("deityKana"), god.kana, 1400);
-					decode($("message"), T.message || "あけましておめでとうございます。", 2400);
 				}
 				if (next === "oracle") {
 					show("oracle");
 					pulse = 0;
 					pulsePos = [0.5, 0.5];
 					setTimeout(() => decode($("fortune"), fortune, 1600), 600);
+					decode($("message"), T.message || "あけましておめでとうございます。", 2400);
 					drawOmamori($("omamori"));
 					if (T.lot) {
 						$("lot").hidden = false;
