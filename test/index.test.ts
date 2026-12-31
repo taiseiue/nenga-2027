@@ -185,6 +185,14 @@ it("lots, tickets and swapping a lot work end to end", async () => {
 		).status,
 	).toBe(404);
 
+	// リセット: みくじ・星は消え、御札・くじ・絵馬は残る
+	expect((await post("/admin/reset", {})).status).toBe(303);
+	page = await exports.default.fetch(`${BASE}/ticket/${tid}`).then((r) => r.text());
+	expect(page).toContain('"knots":{"count":0,"mine":null}');
+	expect(page).toContain('"stars":{"mine":null,"list":[]}');
+	expect(page).toContain('"url":"https://gift.example/abc"');
+	expect(page).toContain("よろしく");
+
 	expect((await exports.default.fetch(`${BASE}/ticket/123`)).status).toBe(404);
 });
 

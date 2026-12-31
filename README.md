@@ -29,6 +29,8 @@ pnpm deploy   # D1 は自動作成
 
 Worker 側でも `Cf-Access-Jwt-Assertion` を検証するため、Access を通らない経路（workers.dev など）からは 403 になります。未設定のままでも `/admin` は常に 403（fail closed）。
 
+管理画面下の「おみくじ・星・足跡をリセット」で、神木のおみくじ・星空・足跡だけを消せます（御札・くじ・絵馬は残ります）。
+
 テーブルは初回リクエスト時に `CREATE TABLE IF NOT EXISTS` で作成されます。
 
 ## 参拝画面のシェーダー

@@ -91,6 +91,10 @@ export class Presence extends DurableObject {
 		this.broadcast(ws, `${String(ws.deserializeAttachment())},${pos}`);
 	}
 
+	reset(): void {
+		this.ctx.storage.sql.exec("DELETE FROM heat");
+	}
+
 	webSocketClose(ws: WebSocket): void {
 		this.broadcast(ws, String(ws.deserializeAttachment()));
 	}

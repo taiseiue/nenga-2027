@@ -105,7 +105,10 @@ ${
 		})
 		.join("") || `<tr><td colspan="5" class="lose">まだくじはありません</td></tr>`
 }
-</tbody></table>`,
+</tbody></table>
+
+<h2>リセット</h2>
+<form method="post" action="/admin/reset" onsubmit="return confirm('神木のおみくじ・星空・足跡を消しますか？（御札・くじ・絵馬は残ります）')"><button class="ghost">おみくじ・星・足跡をリセット</button></form>`,
 	);
 }
 

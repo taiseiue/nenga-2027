@@ -120,6 +120,12 @@ async function admin(req: Request, path: Array<string>): Promise<Response> {
 				.run();
 			return redirect("/admin#lots");
 		}
+		if (kind === "reset" && !id) {
+			// 御札・くじ・絵馬は残し、みくじ・星・足跡だけ消す
+			await d.batch([d.prepare("DELETE FROM knots"), d.prepare("DELETE FROM stars")]);
+			await exports.Presence.getByName("shrine").reset();
+			return redirect("/admin");
+		}
 		if (kind === "lots" && id && action === "delete") {
 			await d.prepare("DELETE FROM lots WHERE id = ?").bind(id).run();
 			return redirect("/admin#lots");
