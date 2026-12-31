@@ -1008,6 +1008,10 @@ float waves(vec2 p){
   float d=length(p-vec2(sa.x,uDeityZ+sa.y)), r=age*1.6*sa.w;
   w+=.035*sa.w*sin((d-r)*9.)*exp(-pow((d-r)*2.2,2.))*exp(-age*1.1);
  }
+ // 初雪: 雪の粒が水面に落ちて、小さな輪が広がっては消える
+ vec2 c=floor(p/1.1); float hs=h21(c), age=fract(uTime/2.6+hs)*2.6;
+ float d=length(p-(c+.2+.6*vec2(hs,h21(c+7.3)))*1.1), r=age*.32;
+ w+=.006*sin((d-r)*34.)*exp(-pow((d-r)*14.,2.))*exp(-age*1.6);
  return w;
 }
 void main(){
@@ -1105,6 +1109,37 @@ void main(){
 				`in vec3 vCol; out vec4 o;
 void main(){vec2 c=gl_PointCoord*2.-1.;float r=dot(c,c);if(r>1.)discard;o=vec4(vCol*exp(-r*4.),1);}`;
 
+			// 初雪: カメラの周りの箱の中を降り続ける（世界に固定されていて、歩くと雪の中を進む）
+			const VS_SNOW =
+				COMMON +
+				`
+in float aId;
+uniform vec2 uRes,uLook; uniform float uCamX,uCamY,uCamZ,uDeityZ,uRoll,uFocal,uWarp;
+out vec3 vCol;
+void main(){
+ const vec3 BOX=vec3(24.,6.,30.);
+ vec3 b=vec3(h11(aId*.917),h11(aId*1.71),h11(aId*2.33))*BOX;
+ float sp=.35+h11(aId*3.1)*.35, t=uTime*sp;
+ vec3 p=vec3(b.x+sin(t*1.7+aId)*.35, b.y-t, b.z+cos(t*1.3+aId*.7)*.25);
+ vec3 c=vec3(uCamX,0.,uCamZ+11.); // 前方を厚めに
+ p.x=c.x+mod(p.x-c.x,BOX.x)-BOX.x*.5;
+ p.z=c.z+mod(p.z-c.z,BOX.z)-BOX.z*.5;
+ p.y=.32+mod(p.y,BOX.y);
+ vec3 rel=p-vec3(uCamX,1.45+uCamY,uCamZ);
+ rel.xy*=rot(-uRoll); rel.xz*=rot(-uLook.x); rel.yz*=rot(-uLook.y);
+ gl_Position=rel.z<.3?vec4(2,2,2,1):vec4(rel.x*uFocal*uRes.y/uRes.x,rel.y*uFocal,0.,rel.z);
+ gl_PointSize=clamp(uRes.y*.03*(.6+h11(aId*5.9)*.8)/max(rel.z,.3),2.,28.);
+ // 参道の灯籠（x=±2.6, 4m おき）のそばは橙に照らされる
+ float lz=mod(p.z-uDeityZ+2.,4.); lz=min(lz,4.-lz);
+ float lit=exp(-length(vec3(abs(p.x)-2.6,p.y-1.5,lz))*1.1)*step(p.z,uDeityZ-1.);
+ float fade=smoothstep(.32,.7,p.y)*smoothstep(BOX.y+.32,BOX.y-1.,p.y)*smoothstep(26.,12.,rel.z)*(1.-uWarp);
+ vCol=(vec3(.8,.85,.95)+vec3(1.,.42,.1)*lit*1.8)*fade*.8;
+}`;
+			const FS_SNOW =
+				COMMON +
+				`in vec3 vCol; out vec4 o;
+void main(){vec2 c=gl_PointCoord*2.-1.;float r=dot(c,c);if(r>1.)discard;o=vec4(vCol*(1.-r)*(1.-r),1);}`;
+
 			// Feedback Shader: 参拝者の操作の残像が空間に蓄積する
 			const FS_FB =
 				COMMON +
@@ -1196,7 +1231,8 @@ void main(){
 				dpr = 1;
 			let q = innerWidth < 700 ? 0.4 : 0.55,
 				steps = innerWidth < 700 ? 80 : 110;
-			const PARTS = innerWidth < 700 ? 2500 : 5000;
+			const PARTS = innerWidth < 700 ? 2500 : 5000,
+				SNOW = innerWidth < 700 ? 900 : 1800;
 
 			function program(vs, fs) {
 				const p = gl.createProgram();
@@ -1324,6 +1360,7 @@ void main(){
 				P = {
 					scene: program(VS_QUAD, FS_SCENE),
 					part: program(VS_PART, FS_PART),
+					snow: program(VS_SNOW, FS_SNOW),
 					fb: program(VS_QUAD, FS_FB),
 					post: program(VS_QUAD, FS_POST),
 				};
@@ -1875,6 +1912,8 @@ void main(){
 				use(P.part, { ...U, uRes: [scene.w, scene.h] });
 				gl.bindVertexArray(partVao);
 				gl.drawArrays(gl.POINTS, 0, PARTS);
+				use(P.snow, { ...U, uRes: [scene.w, scene.h] });
+				gl.drawArrays(gl.POINTS, 0, SNOW);
 				gl.disable(gl.BLEND);
 				gl.bindFramebuffer(gl.FRAMEBUFFER, fbB.fb);
 				gl.viewport(0, 0, fbB.w, fbB.h);
