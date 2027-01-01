@@ -1025,6 +1025,29 @@ vec3 stars(vec3 rd){
  }
  return c;
 }
+// しぶんぎ座流星群: 正面の高い空の放射点から、おもに地平線へ向かって降る。放射点から遠いほど尾が長く、たまに明るい火球と痕が出る
+vec3 meteors(vec3 rd){
+ if(rd.y<0.) return vec3(0);
+ const vec3 C=vec3(-.28,.68,.678); // 放射点（長さ1）
+ vec3 U=normalize(cross(C,vec3(0,1,0))), V=cross(U,C), c=vec3(0);
+ for(int i=0;i<5;i++){
+  float fi=float(i), per=2.6+fi*.73, n=uTime/per+fi*.37, id=floor(n)+fi*57.; // 枠ごとに周期をずらす
+  float age=fract(n)*per, life=.5+.5*h11(id*1.31), big=step(.85,h11(id*2.17));
+  if(age>life+1.5) continue;
+  float ph=-1.5708+(h11(id*3.71)-.5)*3.6, a0=.15+.5*h11(id*5.13);
+  vec3 T=cos(ph)*U+sin(ph)*V;
+  float a=atan(dot(rd,T),dot(rd,C)), off=abs(dot(rd,cross(C,T))); // 経路に沿った角度と、経路からのずれ
+  float k=min(age/life,1.), head=a0+(.25+.4*a0)*k, len=.16+.5*a0*k;
+  float u=(a-head+len)/len, w=max(.002,1.3/uRes.y)*(1.+.7*big); // 低解像度でも1画素より細くしない
+  float on=smoothstep(0.,.15,k)*smoothstep(0.,.25,life-age)*(.8+1.6*big);
+  vec3 tint=mix(vec3(.55,.8,1.),vec3(.6,1.,.75),big); // 青白く、火球は緑がかる
+  float tail=step(0.,u)*step(u,1.)*step(a0,a)*u*u, h=length(vec2(a-head,off));
+  c+=on*(tail*tint*(exp(-off*off/(w*w))*3.+exp(-off*90.)*.12)+vec3(1)*exp(-h*h/(w*w*1.3))*2.);
+  // 火球のあとに残る痕
+  c+=big*tint*.35*step(a0,a)*step(a,head)*exp(-off*off/(w*w*4.))*exp(-max(age-life,0.)*3.)*smoothstep(0.,.3,age);
+ }
+ return c;
+}
 // 視線1本ぶんの景色（空・社殿・時計・オーブ）。水面の反射でももう一度呼ぶ。
 vec3 trace(vec3 ro,vec3 rd,float steps,out float tHit){
  vec3 skyc=sky(rd);
@@ -1037,7 +1060,7 @@ vec3 trace(vec3 ro,vec3 rd,float steps,out float tHit){
   t+=h.x*.75; n++;
  }
  float glow=gGlow, lglow=gLamp;
- vec3 col=skyc+stars(rd);
+ vec3 col=skyc+stars(rd)+meteors(rd);
  if(t<90.){
   vec3 p=ro+rd*t, nn=normal(p);
   vec3 l=normalize(vec3(.4,.9,-.3));
