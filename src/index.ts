@@ -1,9 +1,15 @@
 import { env, exports } from "cloudflare:workers";
 import { verifyAccessJwt } from "./access.ts";
 import { adminPage, ticketEditPage } from "./admin.ts";
+import shichuJs from "./shichu.js?raw";
 import ticketHtml from "./ticket.html?raw";
 
 export { Presence } from "./presence.ts";
+
+// 四柱推命の計算はブラウザで行う（生年月日をサーバーに送らない）。普通の <script> に入れるので export は外す
+const ticketPage = ticketHtml.replace("/*__SHICHU__*/", () =>
+	shichuJs.replaceAll(/^export /gm, ""),
+);
 
 export interface Lot {
 	id: string;
@@ -368,7 +374,7 @@ async function shared(id: string) {
 function page(data: object, headers: Record<string, string> = {}): Response {
 	// Escape "<" so user text can't close the <script> tag.
 	const json = JSON.stringify(data).replaceAll("<", String.raw`\u003c`);
-	const res = html(ticketHtml.replace(/\/\*__TICKET__\*\/\s*null/, () => json));
+	const res = html(ticketPage.replace(/\/\*__TICKET__\*\/\s*null/, () => json));
 	for (const [k, v] of Object.entries(headers)) {
 		res.headers.set(k, v);
 	}

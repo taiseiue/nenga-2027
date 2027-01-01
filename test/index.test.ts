@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { verifyAccessJwt } from "../src/access.ts";
 import { cleanEma, snowflake } from "../src/index.ts";
 import { parseFoot, parsePos } from "../src/presence.ts";
+import { shichuSuimei } from "../src/shichu.js";
 
 const BASE = "https://nenga.example";
 const post = (path: string, body: Record<string, string>) =>
@@ -316,4 +317,32 @@ it("guests can visit without a ticket and leave a star, knot and ema", async () 
 			})
 		).status,
 	).toBe(409);
+});
+
+const pillars = (y: number, m: number, d: number) =>
+	shichuSuimei(y, m, d, true)
+		.pillars.map((p) => p.kanshi)
+		.join(" ");
+
+it("shichuSuimei derives the three pillars, taiun and a fortune", async () => {
+	expect(pillars(2000, 1, 1)).toBe("己卯 丙子 戊午");
+	expect(pillars(2005, 10, 12)).toBe("乙酉 丙戌 己巳");
+	// 立春（1990年は2月4日）で年と月が変わる
+	expect(pillars(1990, 2, 3)).toBe("己巳 丁丑 己亥");
+	expect(pillars(1990, 2, 5)).toBe("庚午 戊寅 辛丑");
+
+	// 1998-07-15 は陽年: 女命は逆行（小暑から8日 → 3歳）、男命は順行（立秋まで24日 → 8歳）
+	expect(shichuSuimei(1998, 7, 15, false).taiun).toMatchObject({
+		kanshi: "丙辰",
+		from: 23,
+		to: 32,
+	});
+	expect(shichuSuimei(1998, 7, 15, true).taiun).toMatchObject({ kanshi: "壬戌", from: 28, to: 37 });
+	// 大運が始まる前の子ども
+	expect(shichuSuimei(2026, 12, 31, true).taiun.from).toBe(0);
+
+	const page = await exports.default.fetch(`${BASE}/`).then((r) => r.text());
+	expect(page).toContain("function shichuSuimei(");
+	expect(page).not.toContain("__SHICHU__");
+	expect(page).not.toMatch(/^export /m);
 });

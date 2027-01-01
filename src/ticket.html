@@ -266,7 +266,7 @@
 				padding: 8px 16px;
 				font-size: 12px;
 			}
-			#emaDialog {
+			dialog {
 				width: min(440px, calc(100% - 32px));
 				box-sizing: border-box;
 				padding: 22px 24px;
@@ -278,7 +278,7 @@
 				border-radius: 10px;
 				box-shadow: 0 0 60px rgba(255, 53, 80, 0.2);
 			}
-			#emaDialog::backdrop {
+			dialog::backdrop {
 				background: rgba(5, 3, 10, 0.55);
 			}
 			.ema {
@@ -324,6 +324,75 @@
 			}
 			#emaCount.over {
 				color: #b3001b;
+			}
+			#uranaiForm fieldset,
+			#uranaiForm label {
+				display: block;
+				border: 0;
+				margin: 0 0 14px;
+				padding: 0;
+				font-size: 14px;
+				color: var(--mut);
+			}
+			#uranaiForm fieldset label {
+				display: inline-block;
+				margin: 6px 18px 0 0;
+				font-size: 17px;
+				color: var(--fg);
+			}
+			#birth {
+				display: block;
+				box-sizing: border-box;
+				width: 100%;
+				margin-top: 6px;
+				padding: 10px 12px;
+				font: 17px var(--mono);
+				color: var(--fg);
+				color-scheme: dark;
+				background: rgba(255, 255, 255, 0.07);
+				border: 1px solid rgba(255, 255, 255, 0.25);
+				border-radius: 4px;
+			}
+			#uranaiResult {
+				line-height: 1.8;
+				font-size: 14px;
+			}
+			#uranaiResult h3 {
+				margin: 18px 0 4px;
+				font-size: 15px;
+				letter-spacing: 0.1em;
+				color: var(--cy);
+			}
+			#uranaiResult p {
+				margin: 0;
+			}
+			#uranaiResult .unsei {
+				font-size: 44px;
+				line-height: 1.3;
+				letter-spacing: 0.2em;
+				text-shadow: 0 0 18px var(--red);
+			}
+			#uranaiResult table {
+				width: 100%;
+				border-collapse: collapse;
+				text-align: center;
+			}
+			#uranaiResult :is(th, td) {
+				padding: 3px;
+				font-weight: 400;
+				border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+			}
+			#uranaiResult th {
+				font-size: 12px;
+				color: var(--mut);
+			}
+			#uranaiResult .kanshi td {
+				font-size: 24px;
+			}
+			#uranaiResult .note {
+				margin-top: 16px;
+				font-size: 12px;
+				color: var(--mut);
 			}
 			#toast {
 				position: fixed;
@@ -442,6 +511,7 @@
 				</div>
 				<div class="row">
 					<button class="ghost" id="btnEma">絵馬を書く</button
+					><button class="ghost" id="btnUranai">四柱みくじ</button
 					><a id="giftLink" class="btn" target="_blank" rel="noopener noreferrer" hidden
 						>おまけを受け取る</a
 					><button class="ghost" id="btnExplore">探索する</button>
@@ -467,8 +537,28 @@
 				</div>
 			</form>
 		</dialog>
+		<dialog id="uranaiDialog" aria-labelledby="uranaiTitle">
+			<form method="dialog" id="uranaiForm">
+				<p class="kicker" id="uranaiTitle">四柱みくじ</p>
+				<p class="sub">
+					生まれた日の干支から、二〇二七年の運勢を占います。生年月日はこの端末の中だけで使い、送信も保存もしません。
+				</p>
+				<label>生年月日<input type="date" id="birth" min="1900-01-01" required /></label>
+				<fieldset>
+					<legend>性別（運のめぐる向きに使います）</legend>
+					<label><input type="radio" name="sex" value="m" required /> 男性</label
+					><label><input type="radio" name="sex" value="f" /> 女性</label>
+				</fieldset>
+				<div class="row">
+					<button value="draw">占う</button
+					><button class="ghost" value="cancel" formnovalidate>やめる</button>
+				</div>
+			</form>
+			<div id="uranaiResult" tabindex="-1" hidden></div>
+		</dialog>
 		<script>
 			"use strict";
+			/*__SHICHU__*/
 			const T = /*__TICKET__*/ null ?? {
 				id: "1234567890123456789",
 				recipient: "参拝者",
@@ -816,6 +906,39 @@ vec2 emakake(vec3 p){
  r.x=max(r.x,p.y-hallCut());
  return r;
 }
+// 四柱みくじの六角堂: 社殿の左奥。正面（参拝位置の向き）に灯りの漏れる格子戸、上空にみくじ筒が浮かんで回る
+float hexR(vec2 p){p=abs(p);return max(p.x*.866+p.y*.5,p.y);}
+float sdHex(vec3 p,float r,float h){return max(hexR(p.xz)-r,abs(p.y)-h);}
+vec2 rokkaku(vec3 p){
+ vec3 q=p-vec3(-10.,0.,uDeityZ+3.);
+ float bd=sdCylY(q-vec3(0,3.4,0),2.9,3.5);
+ if(bd>.5) return vec2(bd,0.);
+ q.xz*=rot(-.7854);
+ vec2 r=vec2(1e9,0.);
+ UK(sdHex(q-vec3(0,.22,0),2.,.22),7.);
+ UK(sdBox(q-vec3(0,.12,-2.1),vec3(.7,.12,.4)),7.);
+ UK(sdHex(q-vec3(0,1.8,0),1.4,1.4),8.);
+ vec2 c=abs(q.xz);
+ vec3 cq=vec3(c.x>1.3?c-vec2(1.732,0):c-vec2(.866,1.5),q.y).xzy; cq.y-=1.8;
+ UK(sdCylY(cq,.12,1.4),1.);
+ UK(sdHex(q-vec3(0,2.95,0),1.62,.1),1.);
+ vec3 dq=q-vec3(0,1.45,-1.42);
+ float door=sdBox(dq,vec3(.6,.95,.04));
+ gLamp+=.0005/(.006+door*door);
+ UK(door,11.);
+ vec3 gq=dq; gq.x-=.24*clamp(floor(gq.x/.24+.5),-2.,2.);
+ vec3 hq=dq; hq.y-=.38*clamp(floor(hq.y/.38+.5),-2.,2.);
+ UK(min(sdBox(gq,vec3(.025,.95,.07)),sdBox(hq,vec3(.6,.025,.07))),2.);
+ float hr=hexR(q.xz);
+ UK(max(max((q.y-4.6+.78*hr-.1*hr*hr)*.75,3.05-q.y),hr-2.3),9.);
+ UK(min(sdCylY(q-vec3(0,4.65,0),.07,.25),length(q-vec3(0,4.95,0))-.17),10.);
+ vec3 m=q-vec3(0,6.1+.1*sin(uTime*.9),0); m.xy*=rot(.5+.15*sin(uTime*.7)); m.xz*=rot(uTime*.5);
+ UK(sdHex(m,.3,.5),1.);
+ UK(min(sdHex(m-vec3(0,.44,0),.33,.05),sdHex(m+vec3(0,.44,0),.33,.05)),10.);
+ UK(sdCylY(m-vec3(.08,.6,0),.03,.3),8.);
+ r.x=max(r.x,p.y-hallCut());
+ return r;
+}
 vec2 map(vec3 p){
  vec2 r=vec2(p.y,3.);
  const float sp=4.;
@@ -847,7 +970,7 @@ vec2 map(vec3 p){
    gGlow+=.0008/(.001+rr*rr);
    if(rr<r.x) r=vec2(rr,6.);
   }
-  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; hh=shinboku(p); if(hh.x<r.x) r=hh; hh=emakake(p); if(hh.x<r.x) r=hh; }
+  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; hh=shinboku(p); if(hh.x<r.x) r=hh; hh=emakake(p); if(hh.x<r.x) r=hh; hh=rokkaku(p); if(hh.x<r.x) r=hh; }
  }
  vec2 tr=touro(p); if(tr.x<r.x) r=tr;
  return r;
@@ -1741,6 +1864,129 @@ void main(){
 				}
 			});
 			$("btnEma").onclick = openEma;
+			// 四柱みくじ: 六角堂に近づくか神託画面のボタンで開く。計算は src/shichu.js（この端末の中だけ）
+			let uranaiNear = false;
+			// 日干ごとの人柄
+			const NISSHU = [
+				["きのえ", "大樹", "まっすぐ伸びる大樹の人。曲がったことが嫌いで、頼られると力が出ます。"],
+				["きのと", "草花", "風になびく草花の人。しなやかに見えて、芯はとても強いです。"],
+				["ひのえ", "太陽", "あたりを照らす太陽の人。明るく情熱的で、自然と人が集まります。"],
+				["ひのと", "灯火", "静かに燃える灯火の人。繊細で、人の気持ちによく気がつきます。"],
+				["つちのえ", "山", "どっしり構えた山の人。動じない安定感で、まわりを安心させます。"],
+				["つちのと", "田畑", "ものを育てる田畑の人。面倒見がよく、こつこつ積み上げます。"],
+				["かのえ", "刀剣", "切れ味のよい刀剣の人。決断が早く、さっぱりしています。"],
+				["かのと", "宝石", "磨かれて光る宝石の人。美しいものを愛し、妥協しません。"],
+				["みずのえ", "大海", "広くおおらかな大海の人。自由を愛し、知恵で波を乗りこなします。"],
+				["みずのと", "雨露", "静かに潤す雨露の人。感受性が豊かで、陰から人を支えます。"],
+			];
+			// 今年の通変星 → 一年のテーマ
+			const THEME = {
+				比肩: "自分の足で立つ年。人に合わせるより、自分で決めたことが実ります。",
+				劫財: "仲間と競い合う年。張り合いが力になります。お金の貸し借りは控えめに。",
+				食神: "楽しむことが福を呼ぶ年。食と趣味を大切に、のびのび過ごしましょう。",
+				傷官: "感性が冴える年。作品や言葉で表すと吉。言いすぎにだけ気をつけて。",
+				偏財: "人の輪とお金が動く年。誘いに乗ると、思わぬご縁が広がります。",
+				正財: "こつこつが報われる年。貯める、整える、続けることに向いています。",
+				偏官: "勢いよく動く年。挑戦に向きますが、休むことも予定に入れましょう。",
+				正官: "信頼が形になる年。任された役目を果たすほど、評価が上がります。",
+				偏印: "ひらめきと学びの年。いつもと違う道や、新しい分野に福があります。",
+				印綬: "学びと助けに恵まれる年。教わること、教えることが実を結びます。",
+			};
+			// 今年の十二運 → 運気の勢い
+			const IKIOI = {
+				長生: "新しい芽が伸びるとき",
+				沐浴: "気持ちが揺れやすく、変化を楽しむとき",
+				冠帯: "晴れの舞台に立つとき",
+				建禄: "地に足がつき、実力が出るとき",
+				帝旺: "勢いが頂点に達するとき",
+				衰: "落ち着いて守りを固めるとき",
+				病: "無理をせず、感性をいたわるとき",
+				死: "静かに考えを深めるとき",
+				墓: "蓄えて、力をためるとき",
+				絶: "古いものを手放し、切り替えるとき",
+				胎: "次の種が宿るとき",
+				養: "ゆっくり育てるとき",
+			};
+			// 補うとよい五行 → 色・方角・すること
+			const HOJU = [
+				["緑", "東", "木のある道を歩く"],
+				["赤", "南", "日の光を浴びる"],
+				["黄", "家の中央", "部屋を片づける"],
+				["白", "西", "よく使う道具を磨く"],
+				["黒・紺", "北", "ゆっくり湯につかる"],
+			];
+			function openUranai() {
+				if (document.querySelector("dialog[open]")) return;
+				keys.clear();
+				release();
+				$("uranaiForm").hidden = false;
+				$("uranaiResult").hidden = true;
+				const now = new Date();
+				$("birth").max = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+					.map((n) => String(n).padStart(2, "0"))
+					.join("-");
+				$("uranaiDialog").showModal();
+			}
+			$("uranaiForm").addEventListener("submit", (e) => {
+				if (e.submitter?.value === "cancel") return;
+				e.preventDefault();
+				const u = shichuSuimei(
+						...$("birth").value.split("-").map(Number),
+						$("uranaiForm").elements.sex.value === "m",
+					),
+					[yomi, katachi, hito] = NISSHU[u.nisshu],
+					[iro, hogaku, koto] = HOJU[u.lucky],
+					row = (name, f, cls = "") =>
+						`<tr class="${cls}"><th scope="row">${name}</th>${u.pillars.map((p) => `<td>${f(p)}</td>`).join("")}</tr>`;
+				// 入るのは決まった文言と数だけ（入力された文字は入れない）
+				$("uranaiResult").innerHTML = `
+					<p class="kicker">四柱みくじ ／ 二〇二七 ${u.toshi.kanshi}</p>
+					<p class="unsei">${u.unsei}</p>
+					<p>${THEME[u.toshi.tsuhen]}</p>
+					<p>運気は「${u.toshi.juniun}」、${IKIOI[u.toshi.juniun]}。${
+						u.toshi.clash
+							? "今年の干支と生まれた日がぶつかるので、大きな決めごとは一晩おいて。"
+							: u.toshi.bond
+								? "今年の干支と生まれた日の相性がよく、人の縁に助けられます。"
+								: ""
+					}</p>
+					<h3>運の星</h3>
+					${Object.entries(u.stars)
+						.map(
+							([k, n]) =>
+								`<p>${k} <span role="img" aria-label="5つ中${n}つ">${"★".repeat(n)}${"☆".repeat(5 - n)}</span></p>`,
+						)
+						.join("")}
+					<h3>あなたの命式</h3>
+					<table>
+						<tr><td></td><th scope="col">年柱</th><th scope="col">月柱</th><th scope="col">日柱</th></tr>
+						${row("干支", (p) => p.kanshi, "kanshi")}
+						${row("通変星", (p) => p.tsuhen)}
+						${row("蔵干", (p) => p.zokan)}
+						${row("十二運", (p) => p.juniun)}
+					</table>
+					<p>五行 ${u.gogyo.map((g) => `${g.name}${g.n}`).join("・")}（${u.strong ? "身強" : "身弱"}）</p>
+					<h3>${KAN[u.nisshu]}（${yomi}）・${katachi}</h3>
+					<p>${hito}</p>
+					<h3>いまの大運</h3>
+					<p>${u.taiun.from}〜${u.taiun.to}歳は ${u.taiun.kanshi}・${u.taiun.tsuhen}。${IKIOI[u.taiun.juniun]}です。</p>
+					<h3>開運のしるべ</h3>
+					<p>「${u.gogyo[u.lucky].name}」の気を補うと吉。色は${iro}、方角は${hogaku}。${koto}とよいでしょう。</p>
+					<p class="note">生まれた時刻は使わず、三柱で占っています。節入り（月の変わり目）当日の生まれは、時刻によって月柱が変わることがあります。</p>
+					<div class="row"><button type="button" id="uranaiClose">ありがたく受け取る</button></div>`;
+				$("uranaiClose").onclick = () => $("uranaiDialog").close();
+				$("uranaiForm").hidden = true;
+				$("uranaiResult").hidden = false;
+				$("uranaiResult").focus();
+				$("uranaiDialog").scrollTop = 0;
+				sound.chime();
+			});
+			// 端末を次の人に渡しても見えないよう、閉じたら入力も結果も消す
+			$("uranaiDialog").addEventListener("close", () => {
+				$("uranaiForm").reset();
+				$("uranaiResult").textContent = "";
+			});
+			$("btnUranai").onclick = openUranai;
 			function nearEmaRack() {
 				const z = Math.max(-7.4, Math.min(-3.6, camZ - anchorZ));
 				return Math.hypot(camX - 7.5, camZ - anchorZ - z) < 1.6;
@@ -1846,6 +2092,9 @@ void main(){
 				const ne = stage === "explore" && nearEmaRack();
 				if (ne && !emaNear) openEma();
 				emaNear = ne;
+				const nu = stage === "explore" && Math.hypot(camX + 10, camZ - anchorZ - 3) < 3.4;
+				if (nu && !uranaiNear) openUranai();
+				uranaiNear = nu;
 				const inShrine = stage === "shrine" || stage === "oracle" || stage === "explore";
 				if (inShrine && ws?.readyState === 1) {
 					const pos = (stage === "explore" ? [camX, jumpY, camZ - anchorZ] : spot)
@@ -2552,6 +2801,7 @@ void main(){
 				)
 					return true;
 				if (Math.hypot(x + 8, z - (anchorZ - 2.6)) < 0.9) return true;
+				if (Math.hypot(x + 10, z - hz) < 2.4) return true; // 六角堂
 				const lz = anchorZ - 2 - z; // 参道の灯籠
 				if (
 					Math.abs(Math.abs(x) - 2.6) < 0.45 &&
@@ -2579,7 +2829,7 @@ void main(){
 				if (stage === "explore" && jumpY === 0 && jumpV === 0) jumpV = 5.5;
 			};
 			addEventListener("keydown", (e) => {
-				if ($("emaDialog").open) return;
+				if (document.querySelector("dialog[open]")) return;
 				if (stage === "explore" && e.code === "Space") {
 					jump();
 					e.preventDefault();
