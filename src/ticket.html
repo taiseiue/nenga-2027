@@ -394,6 +394,27 @@
 				font-size: 12px;
 				color: var(--mut);
 			}
+			/* まぶた: 羊を数えると上下から閉じてくる。--k が 1 で閉じきる */
+			#mabuta::before,
+			#mabuta::after {
+				content: "";
+				position: fixed;
+				left: -20%;
+				right: -20%;
+				height: 60vh;
+				background: #020104;
+				pointer-events: none;
+			}
+			#mabuta::before {
+				top: 0;
+				border-radius: 0 0 50% 50% / 0 0 8vh 8vh;
+				transform: translateY(calc((var(--k, 0) - 1) * 100%));
+			}
+			#mabuta::after {
+				bottom: 0;
+				border-radius: 50% 50% 0 0 / 8vh 8vh 0 0;
+				transform: translateY(calc((1 - var(--k, 0)) * 100%));
+			}
 			#toast {
 				position: fixed;
 				top: 18%;
@@ -493,6 +514,7 @@
 				<button id="btnOracle">おみくじを引く</button>
 			</section>
 			<div id="reticle" hidden></div>
+			<div id="mabuta" aria-hidden="true"></div>
 			<div id="toast" role="status" hidden></div>
 			<section id="explore" hidden>
 				<button class="ghost" id="btnBack">神託に戻る</button>
@@ -740,7 +762,7 @@ uniform float uTime;
 				COMMON +
 				`
 uniform vec2 uRes,uLook; uniform sampler2D uHeat; uniform vec4 uOrb[16],uStepAt[8],uEnA[6],uEnB[6]; uniform float uTouch,uKnots,uMine,uEmas,uEmaMine,uCamX,uCamY,uCamZ,uWarp,uShrine,uDeityZ,uSteps,uRoll,uTwist,uFocal,uBuild,uExplore;
-uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC; uniform sampler2D uSky,uClock; uniform float uStarAge,uArrow; uniform vec4 uLamp[4];
+uniform vec4 uSeed,uMorph; uniform vec3 uColA,uColB,uColC; uniform sampler2D uSky,uClock; uniform float uStarAge,uArrow; uniform vec4 uLamp[4]; uniform vec2 uHitsuji;
 in vec2 vUv; out vec4 o;
 float gGlow,gLamp; // 光の溜まり: 神々の色と、灯籠の橙
 float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
@@ -939,6 +961,66 @@ vec2 rokkaku(vec3 p){
  r.x=max(r.x,p.y-hallCut());
  return r;
 }
+// 羊のからくり時計塔: 社殿の右手前。uHitsuji=(行列が始まってからの秒。止まっていれば負, 日本時間の時 0〜12)
+// 羊は a=0(扉の奥の灯り) から塔を一周して灯りの中へ帰る。a=1 の柵を跳び越える。60度おきに並ぶので、いちばん近い一匹だけ調べればよい
+vec2 hitsujiPos(float a){return vec2(sin(a),-cos(a))*(-.9+3.6*smoothstep(0.,.7,min(a,6.2832-a)));}
+vec2 tokei(vec3 p){
+ vec3 q=p-vec3(11.4,0.,uDeityZ+.8);
+ float T=uHitsuji.x, bd=sdCylY(q-vec3(0,3.2,0),T<0.?2.1:3.5,3.3);
+ if(bd>.5) return vec2(bd,0.);
+ q.xz*=rot(.7854);
+ vec2 r=vec2(1e9,0.);
+ float open=T<0.?0.:smoothstep(0.,1.,T)*smoothstep(39.,38.,T);
+ UK(sdBox(q-vec3(0,.12,0),vec3(1.45,.12,1.45)),7.);
+ // 塔の身。正面をくり抜いて、奥に灯りを置く
+ UK(max(sdBox(q-vec3(0,2.1,0),vec3(1.1,2.,1.1)),-sdBox(q-vec3(0,1.,-.7),vec3(.72,.85,1.))),8.);
+ UK(sdCylY(vec3(abs(q.xz)-1.1,q.y-2.1).xzy,.12,2.),1.);
+ UK(min(sdBox(q-vec3(0,2.05,0),vec3(1.25,.08,1.25)),sdBox(q-vec3(0,4.1,0),vec3(1.3,.1,1.3))),1.);
+ float back=sdBox(q-vec3(0,1.,.28),vec3(.7,.83,.02));
+ gLamp+=open*.0006/(.008+back*back);
+ UK(back,11.);
+ UK(sdBox(vec3(abs(q.x)-.36-.7*open,q.y-1.,q.z+1.14),vec3(.36,.85,.03)),9.);
+ // 文字盤と針
+ vec3 f=q-vec3(0,3.1,-1.12);
+ UK(sdCylY(f.xzy,.78,.03),11.);
+ UK(sdTorus(f.xzy,vec2(.8,.06)),10.);
+ float ta=atan(f.x,f.y), tk=floor(ta/.5236+.5)*.5236; vec3 tq=f; tq.xy*=rot(tk);
+ UK(sdBox(tq-vec3(0,.66,-.04),vec3(.025,.06,.02)),2.);
+ vec3 hh=f, mm=f; hh.xy*=rot(uHitsuji.y*.5236); mm.xy*=rot(fract(uHitsuji.y)*6.2832);
+ UK(min(sdBox(hh-vec3(0,.18,-.05),vec3(.045,.22,.02)),sdBox(mm-vec3(0,.27,-.06),vec3(.025,.32,.02))),2.);
+ // 方形の屋根と宝珠
+ float e=max(abs(q.x),abs(q.z));
+ UK(max(max((q.y-5.5+.95*e-.16*e*e)*.68,4.15-q.y),e-1.75),9.);
+ UK(min(sdCylY(q-vec3(0,5.6,0),.06,.25),length(q-vec3(0,5.95,0))-.17),10.);
+ if(T>=0.){
+  float seam=q.z<0.?abs(q.x)+.1:1e3; // 扉の正面で番号が切り替わるので、その境目は小刻みにまたぐ
+  float w=(T-1.)*.5236, a=atan(q.x,-q.z); a+=a<0.?6.2832:0.;
+  // 柵
+  vec3 k=q; k.xz-=hitsujiPos(1.); k.xz*=rot(1.);
+  UK(min(sdCylY(vec3(k.x,k.y-.45,abs(k.z)-.5),.05,.45),sdBox(vec3(k.x,abs(k.y-.62)-.14,k.z),vec3(.03,.04,.5))),1.);
+  float hole=length(q.xz)<1.5?q.z-.26:-1.; // 奥の灯りより後ろにいる部分は描かない
+  a=w-1.0472*clamp(floor((w-a)/1.0472+.5),0.,11.);
+  vec2 c=hitsujiPos(a), d=normalize(hitsujiPos(a+.02)-c);
+  float j=(a-1.)/.35, run=step(0.,a)*step(a,6.2832);
+  q.xz-=c; q.y-=1.*max(0.,1.-j*j)+.05*run*abs(sin(a*14.));
+  vec3 b=vec3(dot(q.xz,d),q.y,dot(q.xz,vec2(-d.y,d.x)));
+  if(run>.5){
+  float wool=sdCap(b,vec3(-.2,.72,0),vec3(.2,.74,0),.31)+.03*sin(b.x*17.)*sin(b.y*17.)*sin(b.z*17.);
+  wool=min(wool,min(length(b-vec3(.5,1.1,0))-.12,length(b-vec3(-.55,.8,0))-.09));
+  UK(max(wool*.85,hole),18.);
+  b.z=abs(b.z);
+  UK(max(sdCap(b,vec3(.5,.98,0),vec3(.68,.88,0),.11),hole),13.);
+  UK(max(sdCap(b,vec3(.47,1.02,.1),vec3(.42,.96,.25),.04),hole),13.);
+  UK(max(length(b-vec3(.7,.97,.09))-.03,hole),15.);
+  UK(max(sdTorus((b-vec3(.5,1.04,.16)).xzy,vec2(.09,.035)),hole),10.);
+  b.x=abs(b.x);
+  UK(max(sdCap(b,vec3(.22,.5,.14),vec3(.22+.07*run*sin(a*14.),.05,.14),.05),hole),13.);
+  }
+  r.x=min(r.x,seam);
+ }
+ r.x=max(r.x,p.y-hallCut());
+ return r;
+}
 vec2 map(vec3 p){
  vec2 r=vec2(p.y,3.);
  const float sp=4.;
@@ -970,7 +1052,7 @@ vec2 map(vec3 p){
    gGlow+=.0008/(.001+rr*rr);
    if(rr<r.x) r=vec2(rr,6.);
   }
-  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; hh=shinboku(p); if(hh.x<r.x) r=hh; hh=emakake(p); if(hh.x<r.x) r=hh; hh=rokkaku(p); if(hh.x<r.x) r=hh; }
+  if(uBuild>.001){ vec2 hh=hall(p-vec3(0,0,uDeityZ+3.)); if(hh.x<r.x) r=hh; hh=shinboku(p); if(hh.x<r.x) r=hh; hh=emakake(p); if(hh.x<r.x) r=hh; hh=rokkaku(p); if(hh.x<r.x) r=hh; hh=tokei(p); if(hh.x<r.x) r=hh; }
  }
  vec2 tr=touro(p); if(tr.x<r.x) r=tr;
  return r;
@@ -1144,6 +1226,7 @@ vec3 trace(vec3 ro,vec3 rd,float steps,out float tHit){
   else if(m<13.5) col=vec3(.1,.06,.045)*(.3+.9*dif)+uColB*fre*.6;
   else if(m<15.5) col=uColC*2.2+vec3(.6);
   else if(m<16.5) col=vec3(.78,.58,.33)*(.35+.8*dif)+uColB*fre*.4;
+  else if(m>17.995) col=vec3(.95,.92,.86)*(.45+.6*dif)+uColB*fre*.25; // 羊の毛
   else { float lv=clamp(m-17.,0.,1.), fl=.8+.2*noise(vec3(p.xy*5.,uTime*9.)); col=mix(vec3(.16,.1,.07)*(.4+.6*dif),LAMP*1.4*fl,lv); }
   if(p.z>uDeityZ+1.2){ float e=p.y-hallCut(); if(e>-.12&&uBuild<1.) col+=uColB*3.*smoothstep(-.12,0.,e); }
   if(uShrine>.01&&m<3.5){ vec3 lp=vec3(0,1.9,uDeityZ)-p; col+=uColC*uShrine*clamp(dot(nn,normalize(lp)),0.,1.)*3./(1.+dot(lp,lp)*.15); }
@@ -2197,8 +2280,53 @@ void main(){
 					}
 				}
 			}
+			// 羊のからくり時計塔: 自分か歩いている参拝者が近づくと扉が開き、羊が12匹、柵を跳び越えて一周して帰る。
+			// そばで数えているとまぶたが重くなり、12匹目で一瞬だけ眠る
+			let hitsujiT = -1,
+				hitsujiN = 0,
+				hitsujiNear = false,
+				nemuri = 0,
+				neta = false;
+			function hitsuji(dt) {
+				const far = (x, z) => Math.hypot(x - 11.4, z - 0.8),
+					mine = stage === "explore" ? far(camX, camZ - anchorZ) : 99,
+					near =
+						mine < 5.5 ||
+						[...peers.values()].some((p) => time - p.moved < 20 && far(p.x, p.z) < 5.5),
+					watching = mine < 8;
+				if (near && !hitsujiNear && hitsujiT < 0) {
+					hitsujiT = hitsujiN = 0;
+					neta = false;
+				}
+				hitsujiNear = near;
+				if (hitsujiT >= 0) {
+					hitsujiT += dt;
+					// 1匹目の着地は 3.6 秒、以後 2 秒おき（シェーダーの a=1.35）
+					const n = Math.min(12, Math.floor((hitsujiT - 3.58) / 2) + 1);
+					if (n > hitsujiN) {
+						hitsujiN = n;
+						addStep(12.8, -1.5, 0.8);
+						if (watching) {
+							sound.baa();
+							toast(`ひつじが ${n}匹${n > 8 ? "……zzz" : ""}`);
+						}
+					}
+					if (hitsujiT > 39) hitsujiT = -1;
+				}
+				const asleep = hitsujiT > 27 && hitsujiT < 30;
+				if (watching && asleep) neta = true;
+				else if (neta && !asleep) {
+					neta = false;
+					if (watching) toast("……はっ。初詣の途中でした");
+				}
+				const goal =
+					!watching || hitsujiT < 0 || hitsujiT >= 30 ? 0 : asleep ? 1 : (hitsujiN / 12) * 0.45;
+				nemuri += (goal - nemuri) * (1 - Math.exp(-dt * (goal < nemuri ? 6 : 2)));
+				$("mabuta").style.setProperty("--k", nemuri < 0.005 ? 0 : nemuri.toFixed(3));
+			}
 			function presence(dt) {
 				lamps(dt);
+				hitsuji(dt);
 				if (stage === "explore" && jumpY === 0) {
 					walked += Math.hypot(camX - prevX, camZ - prevZ);
 					if (walked > 0.9) {
@@ -2271,6 +2399,7 @@ void main(){
 					uStarAge: time - starBorn,
 					uArrow: arrow,
 					"uLamp[0]": lampBuf,
+					uHitsuji: [hitsujiT, ((Date.now() + 9 * 3600e3) % 43200e3) / 3600e3],
 					uTouch: touch,
 					uKnots: knotCount,
 					uEmas: emaCount,
@@ -2635,6 +2764,37 @@ void main(){
 						if (!ctx || !on) return;
 						[0, 2, 4].forEach((d, i) => setTimeout(() => bell(note(d, 3), 0.1, 3), i * 140));
 					},
+					// 羊: のこぎり波を震わせて、口の形の帯域だけ通す
+					baa() {
+						if (!ctx || !on) return;
+						const t = ctx.currentTime,
+							f0 = 300 + Math.random() * 120,
+							o = ctx.createOscillator(),
+							lfo = ctx.createOscillator(),
+							depth = ctx.createGain(),
+							f = ctx.createBiquadFilter(),
+							g = ctx.createGain();
+						o.type = "sawtooth";
+						o.frequency.setValueAtTime(f0, t);
+						o.frequency.linearRampToValueAtTime(f0 * 0.85, t + 0.7);
+						lfo.frequency.value = 9;
+						depth.gain.value = f0 * 0.07;
+						lfo.connect(depth).connect(o.frequency);
+						f.type = "bandpass";
+						f.frequency.value = 1100;
+						f.Q.value = 1.5;
+						g.gain.setValueAtTime(0, t);
+						g.gain.linearRampToValueAtTime(0.22, t + 0.06);
+						g.gain.setValueAtTime(0.22, t + 0.45);
+						g.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
+						o.connect(f).connect(g);
+						g.connect(dry);
+						g.connect(send);
+						for (const n of [o, lfo]) {
+							n.start(t);
+							n.stop(t + 0.8);
+						}
+					},
 					thump() {
 						if (!ctx || !on) return;
 						bell(root - 12, 0.18, 0.6, dry);
@@ -2931,6 +3091,7 @@ void main(){
 					return true;
 				if (Math.hypot(x + 8, z - (anchorZ - 2.6)) < 0.9) return true;
 				if (Math.hypot(x + 10, z - hz) < 2.4) return true; // 六角堂
+				if (Math.hypot(x - 11.4, z - anchorZ - 0.8) < 3.5) return true; // 時計塔と、羊の通り道
 				const lz = anchorZ - 2 - z; // 参道の灯籠
 				if (
 					Math.abs(Math.abs(x) - 2.6) < 0.45 &&
